@@ -51,6 +51,7 @@ export function CityMap({
   route,
   onToggle,
   fitKey,
+  fit,
   padding,
   className,
 }: {
@@ -59,6 +60,8 @@ export function CityMap({
   onToggle: (stop: Stop) => void;
   /** The map refits to the pins only when this changes, not on every add or remove. */
   fitKey: string;
+  /** Frame these stops instead of every pin. Must be referentially stable. */
+  fit?: Stop[];
   padding: (width: number) => MapPadding;
   className?: string;
 }) {
@@ -88,7 +91,7 @@ export function CityMap({
   useEffect(() => {
     const node = el.current;
     if (!L || !node) return;
-    const m = L.map(node, { zoomControl: false }).setView(MILANO, 13);
+    const m = L.map(node, { zoomControl: false, zoomSnap: 0.5 }).setView(MILANO, 13);
     L.control.zoom({ position: "bottomright" }).addTo(m);
     L.tileLayer("https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png", {
       attribution: "© Stadia Maps · © OpenMapTiles · © OpenStreetMap",
@@ -151,14 +154,15 @@ export function CityMap({
     if (fresh) {
       const pad = paddingRef.current(el.current?.clientWidth ?? 1024);
       const animate = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      if (pins.length) {
-        const bounds = L.latLngBounds(pins.map((p) => [p.stop.lat, p.stop.lng] as PointTuple));
+      const framed = fit ?? pins.map((p) => p.stop);
+      if (framed.length) {
+        const bounds = L.latLngBounds(framed.map((s) => [s.lat, s.lng] as PointTuple));
         m.fitBounds(bounds, { paddingTopLeft: pad.topLeft, paddingBottomRight: pad.bottomRight, maxZoom: 15, animate });
       } else {
         m.setView(MILANO, 13, { animate });
       }
     }
-  }, [L, pins, route, fitKey]);
+  }, [L, pins, route, fitKey, fit]);
 
   return <div ref={el} role="region" aria-label="Mappa di Milano" className={cn("mil-citymap isolate bg-muted", className)} />;
 }

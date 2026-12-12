@@ -1,28 +1,29 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { ArrowRight, X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { CityMap, type MapPadding, type Pin } from "./city-map";
 import { localOf, stopOf, useGiro, type Giro, type Stop } from "./giro";
-import { LocalPanel } from "./local-panel";
+import { AllPanel, Avatar, LocalPanel } from "./local-panel";
 import { creators, type Creator } from "./milano";
-import { eyebrow } from "./profile-parts";
 import "./milano.css";
 
 const TILTS = ["-4deg", "3deg", "-2deg", "4deg", "-3deg"];
 
+const ALL: Stop[] = creators.flatMap((c) => c.places.map((place) => stopOf(c.id, place)));
+
+const CITY: Stop[] = ALL.filter((s) => Math.abs(s.lat - 45.4642) < 0.08 && Math.abs(s.lng - 9.19) < 0.12);
+
 function padding(width: number): MapPadding {
-  if (width >= 1024) return { topLeft: [470, 80], bottomRight: [440, 120] };
-  if (width >= 768) return { topLeft: [40, 300], bottomRight: [420, 120] };
-  return { topLeft: [24, 260], bottomRight: [24, 360] };
+  if (width >= 768) return { topLeft: [40, 140], bottomRight: [440, 100] };
+  return { topLeft: [16, 130], bottomRight: [16, 440] };
 }
 
-export function MilanoLocals({ title, facts }: { title: string; facts: string | null }) {
+export function MilanoLocals({ title }: { title: string }) {
   const [localId, setLocalId] = useState<string | null>(null);
   const giro = useGiro();
   const local = localId ? localOf(localId) : null;
-  const visible = useMemo(() => (local ? local.places.map((place) => stopOf(local.id, place)) : []), [local]);
+  const visible = useMemo(() => (local ? local.places.map((place) => stopOf(local.id, place)) : ALL), [local]);
   const pins = usePins(visible, giro.stops);
 
   useEffect(() => {
@@ -41,21 +42,17 @@ export function MilanoLocals({ title, facts }: { title: string; facts: string | 
         pins={pins}
         route={giro.stops}
         onToggle={giro.toggle}
-        fitKey={local?.id ?? "nobody"}
+        fitKey={local?.id ?? "all"}
+        fit={local ? undefined : CITY}
         padding={padding}
       />
 
-      <div className="mil-float mil-in absolute top-4 left-4 z-10 w-[min(27rem,calc(100%-2rem))] rounded-3xl bg-background p-5">
-        <span className={eyebrow}>Milano</span>
-        <h1 className="mt-2 text-2xl leading-[1.15] font-semibold tracking-[-0.02em] text-balance md:text-3xl">{title}</h1>
-        <p className="mt-2 text-sm leading-normal text-pretty text-muted-foreground">
-          {local ? "Tocca un pin o un video per metterlo nel tuo giro." : "Scegline uno: i suoi posti compaiono sulla mappa."}
-        </p>
-        {facts ? <p className="mt-1 text-sm leading-normal text-muted-foreground tabular-nums max-md:hidden">{facts}</p> : null}
+      <div className="mil-float mil-in absolute inset-x-3 top-3 z-10 rounded-3xl bg-background px-3 py-2 md:top-4 md:right-auto md:left-4 md:max-w-[calc(100%-29rem)]">
+        <h1 className="sr-only">{title}</h1>
         <div
           role="group"
           aria-label="Locals"
-          className="mil-rail mt-4 flex gap-x-1 gap-y-3 py-1 max-md:-mx-5 max-md:overflow-x-auto max-md:px-5 md:mt-5 md:flex-wrap"
+          className="mil-rail flex gap-1 py-1 max-md:-mx-3 max-md:overflow-x-auto max-md:px-3"
         >
           {creators.map((item, i) => (
             <Sticker
@@ -69,35 +66,53 @@ export function MilanoLocals({ title, facts }: { title: string; facts: string | 
         </div>
       </div>
 
-      {local ? (
-        <aside
-          aria-label={`Cosa propone ${local.name}`}
-          className="mil-float mil-drawer absolute z-20 flex flex-col overflow-hidden bg-card max-md:inset-x-0 max-md:bottom-0 max-md:max-h-[58%] max-md:rounded-t-3xl md:top-4 md:right-4 md:bottom-24 md:w-[25rem] md:rounded-3xl"
-        >
-          <div className="flex items-center gap-3 border-b border-border p-4">
-            <Avatar local={local} size={48} />
-            <div className="min-w-0 flex-1">
-              <h2 className="text-lg leading-snug font-semibold">{local.name}</h2>
-              <p className="truncate text-sm text-muted-foreground">
-                «{local.theme}» · {local.places.length} posti
-              </p>
-            </div>
-            <button
-              type="button"
-              aria-label="Chiudi"
-              onClick={() => setLocalId(null)}
-              className="mil-press grid size-11 cursor-pointer place-items-center rounded-full bg-muted"
-            >
-              <X aria-hidden="true" className="size-4" />
-            </button>
-          </div>
-          <div key={local.id} className="mil-fade min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
-            <LocalPanel local={local} giro={giro} />
-          </div>
-        </aside>
-      ) : null}
+      <aside
+        aria-label={local ? `Cosa propone ${local.name}` : "Tutte le proposte"}
+        className="mil-float mil-drawer absolute z-20 flex flex-col overflow-hidden rounded-3xl bg-card max-md:inset-x-3 max-md:bottom-20 max-md:h-[44%] md:top-4 md:right-4 md:bottom-24 md:w-[29rem]"
+      >
+        <div className="flex min-h-[4.75rem] items-center gap-3 border-b border-border p-4">
+          {local ? (
+            <>
+              <button
+                type="button"
+                aria-label="Torna a tutti i locals"
+                onClick={() => setLocalId(null)}
+                className="mil-press -ml-1 grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-muted"
+              >
+                <ArrowLeft aria-hidden="true" className="size-4" />
+              </button>
+              <Avatar local={local} size={44} />
+              <div className="min-w-0 flex-1">
+                <h2 className="text-lg leading-snug font-semibold">{local.name}</h2>
+                <p className="truncate text-sm text-muted-foreground">
+                  «{local.theme}» · {local.places.length} posti
+                </p>
+              </div>
+            </>
+          ) : (
+            <>
+              <span aria-hidden="true" className="flex shrink-0 -space-x-3">
+                {creators.slice(0, 3).map((item) => (
+                  <span key={item.id} className="rounded-full ring-2 ring-card">
+                    <Avatar local={item} size={36} />
+                  </span>
+                ))}
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-lg leading-snug font-semibold">Tutte le proposte</h2>
+                <p className="truncate text-sm text-muted-foreground tabular-nums">
+                  {creators.length} locals · {ALL.length} posti
+                </p>
+              </div>
+            </>
+          )}
+        </div>
+        <div key={local?.id ?? "all"} className="mil-fade min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+          {local ? <LocalPanel local={local} giro={giro} /> : <AllPanel giro={giro} onOpen={setLocalId} />}
+        </div>
+      </aside>
 
-      <GiroStrip giro={giro} hidden={Boolean(local)} />
+      <GiroStrip giro={giro} />
     </div>
   );
 }
@@ -132,39 +147,9 @@ function Sticker({ local, tilt, selected, onSelect }: { local: Creator; tilt: st
   );
 }
 
-function Avatar({ local, size }: { local: Creator; size: number }) {
-  if (local.photo) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={local.photo}
-        alt=""
-        width={size}
-        height={size}
-        className="shrink-0 rounded-full object-cover outline outline-1 -outline-offset-1 outline-black/10"
-        style={{ width: size, height: size }}
-      />
-    );
-  }
+function GiroStrip({ giro }: { giro: Giro }) {
   return (
-    <span
-      aria-hidden="true"
-      className="grid shrink-0 place-items-center rounded-full font-semibold select-none"
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.42), background: local.tint, color: local.ink }}
-    >
-      {local.name[0]}
-    </span>
-  );
-}
-
-function GiroStrip({ giro, hidden }: { giro: Giro; hidden: boolean }) {
-  return (
-    <div
-      className={cn(
-        "mil-float absolute inset-x-4 bottom-4 z-10 mx-auto flex max-w-[52rem] items-center gap-3 rounded-full bg-foreground py-2 pr-2 pl-5 text-background",
-        hidden && "max-md:hidden",
-      )}
-    >
+    <div className="mil-float absolute inset-x-3 bottom-3 z-10 mx-auto flex max-w-[52rem] items-center gap-3 rounded-full bg-foreground py-2 pr-2 pl-5 text-background md:inset-x-4 md:bottom-4">
       <span className="shrink-0 text-sm font-semibold">Il tuo giro</span>
       {giro.stops.length ? (
         <>
@@ -204,7 +189,7 @@ function GiroStrip({ giro, hidden }: { giro: Giro; hidden: boolean }) {
         </>
       ) : (
         <span className="min-w-0 flex-1 truncate py-2.5 text-sm text-background/70">
-          Vuoto, per ora. Scegli un local e aggiungi i suoi posti.
+          Vuoto, per ora. Tocca + su un posto per aggiungerlo.
         </span>
       )}
     </div>

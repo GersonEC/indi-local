@@ -5,8 +5,84 @@ import Link from "next/link";
 import { Check, ChevronRight, Pause, Play, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { percorsoStops, stopOf, type Giro } from "./giro";
-import type { Creator, Video } from "./milano";
+import { creators, type Creator, type Video } from "./milano";
 import { LEVELS, fromPrice, profileById } from "./profiles";
+
+const MIX: { local: Creator; video: Video }[] = Array.from(
+  { length: Math.max(...creators.map((c) => c.videos.length)) },
+  (_, i) => creators.flatMap((local) => (local.videos[i] ? [{ local, video: local.videos[i] }] : [])),
+).flat();
+
+const SILENT = creators.filter((c) => !c.videos.length);
+
+export function AllPanel({ giro, onOpen }: { giro: Giro; onOpen: (id: string) => void }) {
+  const [playing, setPlaying] = useState<string | null>(null);
+  return (
+    <div className="grid content-start gap-6">
+      <ul aria-label="Video dei locals" className="grid grid-cols-2 gap-3">
+        {MIX.map(({ local, video }) => (
+          <li key={video.id}>
+            <VideoTile
+              video={video}
+              local={local}
+              giro={giro}
+              playing={playing === video.id}
+              onPlay={() => setPlaying(playing === video.id ? null : video.id)}
+              onOpenLocal={() => onOpen(local.id)}
+            />
+          </li>
+        ))}
+      </ul>
+      {SILENT.map((local) => (
+        <section key={local.id} aria-label={`I posti di ${local.name}`} className="rounded-3xl border border-border p-4">
+          <div className="flex items-center gap-3">
+            <Avatar local={local} size={40} />
+            <div className="min-w-0 flex-1">
+              <h3 className="text-base leading-snug font-semibold">{local.name}</h3>
+              <p className="truncate text-sm text-muted-foreground">«{local.theme}» · ancora senza video</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpen(local.id)}
+              className="mil-press inline-flex h-11 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-muted pr-3 pl-4 text-sm font-semibold select-none"
+            >
+              Apri
+              <ChevronRight aria-hidden="true" className="size-4" />
+            </button>
+          </div>
+          <div className="mt-3">
+            <PlaceChips local={local} giro={giro} />
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export function Avatar({ local, size }: { local: Creator; size: number }) {
+  if (local.photo) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={local.photo}
+        alt=""
+        width={size}
+        height={size}
+        className="shrink-0 rounded-full object-cover outline outline-1 -outline-offset-1 outline-black/10"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className="grid shrink-0 place-items-center rounded-full font-semibold select-none"
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.42), background: local.tint, color: local.ink }}
+    >
+      {local.name[0]}
+    </span>
+  );
+}
 
 export function LocalPanel({ local, giro }: { local: Creator; giro: Giro }) {
   const [playing, setPlaying] = useState<string | null>(null);
@@ -49,12 +125,14 @@ function VideoTile({
   giro,
   playing,
   onPlay,
+  onOpenLocal,
 }: {
   video: Video;
   local: Creator;
   giro: Giro;
   playing: boolean;
   onPlay: () => void;
+  onOpenLocal?: () => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const added = giro.has(video.place.id);
@@ -102,6 +180,18 @@ function VideoTile({
           <span className="line-clamp-3 text-sm leading-snug font-semibold text-pretty text-white">{video.place.name}</span>
         </span>
       </button>
+      {onOpenLocal ? (
+        <button
+          type="button"
+          aria-label={`Vedi tutto di ${local.name}`}
+          onClick={onOpenLocal}
+          className="mil-press absolute top-2 left-2 flex h-8 max-w-[calc(100%-3.5rem)] cursor-pointer items-center gap-1.5 rounded-full p-0.5 pr-2.5 text-xs font-semibold shadow-sm select-none before:absolute before:-inset-1.5"
+          style={{ background: local.tint, color: local.ink }}
+        >
+          <Avatar local={local} size={28} />
+          <span className="truncate">{local.name}</span>
+        </button>
+      ) : null}
       <button
         type="button"
         aria-pressed={added}

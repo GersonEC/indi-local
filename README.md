@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# INDI
 
-## Getting Started
+A local prototype of INDI. Travelers and people who live in a city answer the same questions, then meet on a map of Milano. The interface is in Italian.
 
-First, run the development server:
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+pnpm install
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+This repo uses pnpm (`packageManager` in `package.json`). Next.js wants Node.js 20.9 or newer. Saving answers uses `node:sqlite`, which you can import without a flag from Node.js 22.13 on.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`pnpm build` then `pnpm start` runs the production server. `pnpm lint` runs ESLint.
 
-## Learn More
+## The two screens
 
-To learn more about Next.js, take a look at the following resources:
+`/` is the onboarding. The first question is whether you are planning a trip, you live in a city and want to show it, or both. Later steps follow that answer. A card fills in as you go. The last step links to Milano.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`/milano` is a map with five locals: Iris, Fabiana, Sabrina, Christian, and Erica. Pick one and their places land as pins. A pin or a video adds that place to a giro. The giro lives in component state and is gone after a refresh. Each person has a page at `/milano/[id]`: portrait, three self-guided routes (Tranquillo, Curioso, Selvaggio), reviews, and a booking column.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+If you finished onboarding, a line under the Milano title repeats what you said. Dates and pace for a traveler, the neighborhood for a local.
 
-## Deploy on Vercel
+## Saved answers
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Answers and the current step are one row in `data/indi.sqlite`. The file appears on the first save. `data/` is gitignored. **Azzera i dati**, at the bottom of onboarding, deletes the row.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The locals, places, videos, and profile copy do not come from that database. They are static, in `components/milano/milano.ts` and `components/milano/profiles.ts`.
+
+Cache Components are on (`cacheComponents` in `next.config.ts`). A page that reads sqlite calls `await io()` from `next/cache`, inside `Suspense`, so the saved row stays out of the prerendered shell. `app/page.tsx` and `app/milano/page.tsx` already do this. A new page that calls `readProfile()` needs the same pair.
+
+## Where to look
+
+- `components/onboarding/copy.ts` is the questions, the step order, and validation.
+- `components/onboarding/use-onboarding.ts` holds the draft and writes it after a short pause.
+- `lib/db.ts` reads and writes sqlite. `lib/profile.ts` is the server actions the client calls.
+- `docs/decisions/local-profile.md` records why the profile page leads with the person. Two other layouts, Proof and Dial, were tried and dropped.
