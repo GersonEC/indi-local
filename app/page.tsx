@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 
 export default function Home() {
   return (
@@ -54,6 +55,12 @@ export default function Home() {
             />
             Deploy Now
           </a>
+          <Link
+            className="flex h-12 w-full items-center justify-center rounded-full border border-border bg-secondary px-5 text-secondary-foreground transition-colors hover:bg-secondary/90 md:w-[158px]"
+            href="/chat"
+          >
+            Agent chat
+          </Link>
           <a
             className="flex h-12 w-full items-center justify-center rounded-full border border-border bg-secondary px-5 text-secondary-foreground transition-colors hover:bg-secondary/90 md:w-[158px]"
             href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
