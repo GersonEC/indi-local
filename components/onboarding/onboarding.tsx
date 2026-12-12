@@ -1,7 +1,8 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { answerLabel, ROW_LABEL, type StepId } from "./copy";
+import { answerLabel, ROW_LABEL, type SavedProfile, type StepId } from "./copy";
 import "./onboarding.css";
 import { ProgressHeader, raisedShadow, StepScreen } from "./screen";
 import { useOnboarding } from "./use-onboarding";
@@ -59,8 +60,8 @@ function ProfileCard({ title, rows, stamp }: { title: string; rows: Row[]; stamp
   );
 }
 
-export function Onboarding() {
-  const flow = useOnboarding();
+export function Onboarding({ saved }: { saved: SavedProfile | null }) {
+  const flow = useOnboarding(saved);
   const rows = flow.steps.slice(0, flow.index + 1).map((step) => {
     const value = answerLabel(step, flow.answers);
     const current = step === flow.step;
@@ -77,7 +78,7 @@ export function Onboarding() {
 
   return (
     <div className="flex flex-1 flex-col bg-background">
-      <div className="mx-auto my-auto w-full max-w-[60rem] px-5 py-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="mx-auto my-auto w-full max-w-[60rem] px-5 py-8">
         <ProgressHeader step={flow.step} />
         <div className="grid items-start gap-8 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
           <div className="min-w-0 max-md:order-2">
@@ -112,6 +113,16 @@ export function Onboarding() {
             </div>
           </div>
         </div>
+      </div>
+      <div className="flex justify-center px-5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <Button
+          type="button"
+          variant="ghost"
+          className="h-11 px-3 text-sm font-medium text-muted-foreground"
+          onClick={flow.reset}
+        >
+          Azzera i dati
+        </Button>
       </div>
     </div>
   );

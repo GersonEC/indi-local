@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { saveProfile, resetProfile } from "@/lib/profile";
 import {
   type Answers,
   type Issue,
+  type SavedProfile,
   type StepId,
   buildSteps,
   emailError,
@@ -12,12 +14,23 @@ import {
   validate,
 } from "./copy";
 
-export function useOnboarding() {
-  const [answers, setAnswers] = useState<Answers>(initialAnswers);
-  const [rawIndex, setRawIndex] = useState(0);
+export function useOnboarding(saved: SavedProfile | null) {
+  const [answers, setAnswers] = useState<Answers>(saved?.answers ?? initialAnswers);
+  const [rawIndex, setRawIndex] = useState(saved?.index ?? 0);
   const [issue, setIssue] = useState<Issue | null>(null);
   const [live, setLive] = useState(false);
   const [epoch, setEpoch] = useState(0);
+  const snapshot = useRef(JSON.stringify({ answers: saved?.answers ?? initialAnswers, index: saved?.index ?? 0 }));
+
+  useEffect(() => {
+    const next = JSON.stringify({ answers, index: rawIndex });
+    if (next === snapshot.current) return;
+    const handle = window.setTimeout(() => {
+      snapshot.current = next;
+      void saveProfile({ answers, index: rawIndex });
+    }, 250);
+    return () => window.clearTimeout(handle);
+  }, [answers, rawIndex]);
 
   const steps = buildSteps(answers);
   const index = Math.min(rawIndex, steps.length - 1);
@@ -89,11 +102,13 @@ export function useOnboarding() {
   }
 
   function reset() {
+    snapshot.current = JSON.stringify({ answers: initialAnswers, index: 0 });
     setAnswers(initialAnswers);
     setRawIndex(0);
     setIssue(null);
     setLive(false);
     setEpoch((current) => current + 1);
+    void resetProfile();
   }
 
   return {

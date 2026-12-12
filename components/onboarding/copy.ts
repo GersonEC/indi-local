@@ -218,6 +218,11 @@ export type Answers = {
   consent: boolean;
 };
 
+export type SavedProfile = {
+  answers: Answers;
+  index: number;
+};
+
 export const initialAnswers: Answers = {
   cities: [],
   cityOther: "",
