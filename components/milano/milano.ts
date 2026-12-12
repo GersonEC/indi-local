@@ -265,9 +265,9 @@ export type Video = { id: string; src: string; poster: string; place: Place };
 export type Creator = Local & { photo: string | null; hue: number; videos: Video[] };
 
 const PROFILES: Record<string, { photo: string | null; hue: number; uploads: string[] }> = {
-  iris: { photo: null, hue: 30, uploads: ["mogo", "gesto", "lubna-milano", "bicchierino-bar", "ultramarino"] },
+  iris: { photo: "/Iris.avif", hue: 30, uploads: ["mogo", "gesto", "lubna-milano", "bicchierino-bar", "ultramarino"] },
   fabiana: {
-    photo: null,
+    photo: "/fabiana.avif",
     hue: 150,
     uploads: [
       "parco-idroscalo-milano",
@@ -278,13 +278,13 @@ const PROFILES: Record<string, { photo: string | null; hue: number; uploads: str
     ],
   },
   sabrina: {
-    photo: null,
+    photo: "/sabrina.jpg",
     hue: 75,
     uploads: ["combo-milano", "casa-museo-boschi-di-stefano", "colibri", "cascina-cuccagna", "fuorimano-otbp"],
   },
-  christian: { photo: null, hue: 250, uploads: [] },
+  christian: { photo: "/christian.jpg", hue: 250, uploads: [] },
   erica: {
-    photo: null,
+    photo: "/Erica.avif",
     hue: 340,
     uploads: [
       "circolo-magnolia",

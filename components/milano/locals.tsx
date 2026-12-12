@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Pause, Play } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight, Pause, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { creators, MAP_ID, type Creator, type Place, type Video } from "./milano";
 import "./milano.css";
@@ -70,6 +71,13 @@ export function MilanoLocals({ title, facts }: { title: string; facts: string | 
               </p>
             </div>
           </div>
+          <Link
+            href={`/milano/${local.id}`}
+            className="mil-press mt-4 inline-flex h-11 items-center gap-1.5 rounded-full bg-muted pr-3.5 pl-4 text-sm font-semibold select-none"
+          >
+            Il profilo di {local.name}
+            <ChevronRight aria-hidden="true" className="size-4" />
+          </Link>
 
           {local.videos.length ? (
             <ul
@@ -100,7 +108,7 @@ export function MilanoLocals({ title, facts }: { title: string; facts: string | 
             </div>
           )}
 
-          <h3 className="mt-8 text-base leading-snug font-semibold">I posti di {local.name}</h3>
+          <h3 className="mt-8 text-base leading-snug font-semibold text-balance">I posti di {local.name}</h3>
           <ul className="mt-4 border-t border-border">
             {local.places.map((item) => {
               const selected = item.id === place?.id;

@@ -44,19 +44,75 @@
   transition-timing-function: ease-out;
 }
 
+.mil-seg,
+.mil-option {
+  touch-action: manipulation;
+  transition-property: background-color, color;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+
+.mil-option:not(:has(:checked)) {
+  background-color: var(--muted);
+}
+
+.mil-card {
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.06),
+    0 1px 3px rgb(0 0 0 / 0.05),
+    0 4px 10px -4px rgb(0 0 0 / 0.06);
+}
+
+.dark .mil-card {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.09);
+}
+
+.mil-bar {
+  transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.mil-bar[data-hidden] {
+  transform: translateY(110%);
+  transition-duration: 160ms;
+}
+
 .mil-press:focus-visible,
-.mil-row:focus-visible {
+.mil-row:focus-visible,
+.mil-calendar button:focus-visible {
   outline: 2px solid var(--foreground);
   outline-offset: 2px;
 }
 
+.mil-calendar button:focus-visible,
+.mil-calendar [data-focused="true"] button {
+  border-color: transparent;
+  box-shadow: none;
+}
+
 .mil-rail {
-  scrollbar-width: thin;
-  scrollbar-color: rgb(0 0 0 / 0.2) transparent;
+  --mil-thumb: rgb(0 0 0 / 0.2);
 }
 
 .dark .mil-rail {
-  scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+  --mil-thumb: rgb(255 255 255 / 0.2);
+}
+
+@supports (scrollbar-color: auto) {
+  .mil-rail {
+    scrollbar-width: thin;
+    scrollbar-color: var(--mil-thumb) transparent;
+  }
+}
+
+@supports not (scrollbar-color: auto) {
+  .mil-rail::-webkit-scrollbar {
+    height: 8px;
+  }
+
+  .mil-rail::-webkit-scrollbar-thumb {
+    background: var(--mil-thumb);
+    border-radius: 4px;
+  }
 }
 
 .mil-map {
@@ -68,11 +124,20 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .mil-row:hover {
-    background-color: var(--muted);
+  .mil-row:not([aria-pressed="true"]):hover {
+    background-color: color-mix(in oklch, var(--muted) 50%, transparent);
   }
 
   .mil-press:not([aria-pressed="true"]):hover {
+    background-color: color-mix(in oklch, var(--muted), var(--foreground) 8%);
+  }
+
+  .mil-press.mil-cta:hover {
+    background-color: color-mix(in oklch, var(--primary), var(--foreground) 10%);
+  }
+
+  .mil-seg:not(:has(:checked)):hover,
+  .mil-option:not(:has(:checked)):hover {
     background-color: color-mix(in oklch, var(--muted), var(--foreground) 8%);
   }
 }
@@ -85,5 +150,14 @@
 
   .mil-press:active {
     transform: none;
+  }
+
+  .mil-bar {
+    transition-property: opacity;
+  }
+
+  .mil-bar[data-hidden] {
+    transform: none;
+    opacity: 0;
   }
 }
