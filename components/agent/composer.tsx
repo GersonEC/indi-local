@@ -1,8 +1,14 @@
 "use client";
 
-import type { FormEvent } from "react";
-import { Mic, MicOff, Send } from "lucide-react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useEffect,
+  useRef,
+} from "react";
+import { ArrowUp, Mic, MicOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export type ComposerMic = {
   /** Tooltip and accessible name. */
@@ -30,8 +36,25 @@ export function Composer({
   mic,
 }: ComposerProps) {
   const text = value.trim();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Grow the textarea with its content, like the template's prompt input.
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 192)}px`;
+  }, [value]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (disabled || !text) return;
+    onSend(text);
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
+      return;
     event.preventDefault();
     if (disabled || !text) return;
     onSend(text);
@@ -40,41 +63,55 @@ export function Composer({
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex items-center gap-2 border-t border-border p-3"
+      className="mx-auto w-full max-w-4xl px-2 pb-4 md:px-4"
     >
-      <input
-        type="text"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={disabled ? "Connecting…" : "Type a message"}
-        aria-label="Message"
-        autoComplete="off"
-        className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-      />
-      {mic && (
-        <Button
-          type="button"
-          variant={mic.state === "live" ? "default" : "outline"}
-          className="size-10 shrink-0 rounded-full"
-          aria-label={mic.label}
-          aria-pressed={mic.state === "muted"}
-          title={mic.label}
-          disabled={mic.disabled}
-          onClick={mic.onPress}
-        >
-          {mic.state === "live" ? (
-            <Waveform />
-          ) : mic.state === "muted" ? (
-            <MicOff />
-          ) : (
-            <Mic />
+      <div className="rounded-2xl border border-border/60 bg-card shadow-[var(--shadow-composer)] transition-shadow focus-within:shadow-[var(--shadow-composer-focus)]">
+        <textarea
+          ref={textareaRef}
+          rows={1}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder={disabled ? "Connecting…" : "Type a message…"}
+          aria-label="Message"
+          autoComplete="off"
+          className="max-h-48 w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-sm leading-[1.65] outline-none placeholder:text-muted-foreground"
+        />
+        <div className="flex items-center justify-between px-2.5 pb-2.5 pt-1">
+          {mic && (
+            <Button
+              variant={mic.state === "live" ? "default" : "outline"}
+              className="size-9 shrink-0 rounded-full"
+              aria-label={mic.label}
+              aria-pressed={mic.state === "muted"}
+              title={mic.label}
+              disabled={mic.disabled}
+              onClick={mic.onPress}
+              type="button"
+            >
+              {mic.state === "live" ? (
+                <Waveform />
+              ) : mic.state === "muted" ? (
+                <MicOff />
+              ) : (
+                <Mic />
+              )}
+            </Button>
           )}
-        </Button>
-      )}
-      <Button type="submit" size="lg" disabled={disabled || !text}>
-        <Send data-icon="inline-start" />
-        Send
-      </Button>
+          <Button
+            type="submit"
+            size="icon"
+            className={cn(
+              "size-9 shrink-0 rounded-full",
+              !mic && "ml-auto",
+            )}
+            disabled={disabled || !text}
+            aria-label="Send message"
+          >
+            <ArrowUp />
+          </Button>
+        </div>
+      </div>
     </form>
   );
 }

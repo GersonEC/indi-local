@@ -12,8 +12,8 @@ import { Composer } from "@/components/agent/composer";
 import {
   type ChatMessage,
   chatReducer,
-  Transcript,
-} from "@/components/agent/transcript";
+} from "@/components/agent/chat-state";
+import { Messages } from "@/components/agent/messages";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -402,7 +402,7 @@ function AgentChatPanel({
         </p>
       )}
 
-      <Transcript
+      <Messages
         messages={messages}
         thinking={thinking && isConnected}
         hint="Message the assistant, or use the microphone to talk."

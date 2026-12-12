@@ -10,7 +10,7 @@
                 "custom_llm": null,
                 "ignore_default_personality": false,
                 "knowledge_base": [],
-                "llm": "gemini-2.5-flash",
+                "llm": "glm-52",
                 "max_tokens": 1000,
                 "mcp_server_ids": [],
                 "native_mcp_server_ids": [],

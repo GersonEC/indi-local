@@ -1,7 +1,8 @@
-"use client";
-
-import { useEffect, useRef } from "react";
-import { cn } from "@/lib/utils";
+/**
+ * The chat transcript state: message shape and the reducer that folds
+ * ElevenLabs session events into a message list. Pure TypeScript, no React,
+ * so it can be tested outside a component tree.
+ */
 
 export type ChatMessage = {
   id: string;
@@ -156,100 +157,4 @@ export function chatReducer(
         : withoutIndex(messages, index);
     }
   }
-}
-
-export function Transcript({
-  messages,
-  thinking,
-  hint,
-}: {
-  messages: ChatMessage[];
-  thinking: boolean;
-  hint: string;
-}) {
-  const viewportRef = useRef<HTMLDivElement>(null);
-
-  // Keep the newest line in view as the conversation grows.
-  useEffect(() => {
-    const viewport = viewportRef.current;
-    if (viewport) viewport.scrollTop = viewport.scrollHeight;
-  }, [messages, thinking]);
-
-  return (
-    <div
-      ref={viewportRef}
-      role="log"
-      aria-label="Conversation"
-      className="min-h-0 flex-1 overflow-y-auto"
-    >
-      {messages.length === 0 && !thinking ? (
-        <p className="px-6 py-16 text-center text-sm text-muted-foreground">
-          {hint}
-        </p>
-      ) : (
-        <ol className="flex flex-col gap-3 px-4 py-4">
-          {messages.map((message) => (
-            <TranscriptLine key={message.id} message={message} />
-          ))}
-          {thinking && (
-            <li className="text-sm text-muted-foreground">Thinking…</li>
-          )}
-        </ol>
-      )}
-    </div>
-  );
-}
-
-function TranscriptLine({ message }: { message: ChatMessage }) {
-  if (message.role === "notice") {
-    return (
-      <li className="text-center text-xs text-muted-foreground">
-        {message.text}
-        <span className="ml-2 text-[11px]">{formatTime(message.at)}</span>
-      </li>
-    );
-  }
-
-  const fromUser = message.role === "user";
-  return (
-    <li
-      className={cn("flex flex-col", fromUser ? "items-end" : "items-start")}
-    >
-      <p
-        className={cn(
-          "max-w-[85%] rounded-2xl px-4 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words",
-          fromUser
-            ? "rounded-br-sm bg-primary text-primary-foreground"
-            : "rounded-bl-sm bg-muted text-foreground",
-        )}
-      >
-        {message.streaming ? (
-          <>
-            {/* Screen readers hear the reply once, when it is complete. */}
-            <span aria-hidden="true">{message.text}</span>
-            <span className="sr-only">The assistant is replying</span>
-            <span
-              aria-hidden="true"
-              className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-current align-middle motion-reduce:animate-none"
-            />
-          </>
-        ) : (
-          message.text
-        )}
-      </p>
-      <time
-        dateTime={new Date(message.at).toISOString()}
-        className="mt-0.5 px-1 text-[11px] text-muted-foreground"
-      >
-        {formatTime(message.at)}
-      </time>
-    </li>
-  );
-}
-
-function formatTime(at: number): string {
-  return new Date(at).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
