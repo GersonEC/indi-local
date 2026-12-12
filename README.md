@@ -17,7 +17,7 @@ This repo uses pnpm (`packageManager` in `package.json`). Next.js wants Node.js 
 
 ## The screens
 
-`/` will be the landing page. Until it exists it redirects to `/onboarding`.
+`/` is the landing page: a Firenze hero, the three problems INDI solves, how it works in four steps, the city tickets, one panel for travelers and one for locals. Every "start" button goes to `/onboarding`. It is in `components/landing/` and has no site header; every other page sits in the `app/(app)` route group, whose layout adds it.
 
 `/onboarding` is the onboarding. The first question is whether you are planning a trip, you live in a city and want to show it, or both. Later steps follow that answer. A card fills in as you go. The last step links to `/cities`.
 
@@ -33,7 +33,7 @@ Answers and the current step are one row in `data/indi.sqlite`. The file appears
 
 The locals, places, videos, and profile copy do not come from that database. They are static, in `components/milano/milano.ts` and `components/milano/profiles.ts`.
 
-Cache Components are on (`cacheComponents` in `next.config.ts`). A page that reads sqlite calls `await io()` from `next/cache`, inside `Suspense`, so the saved row stays out of the prerendered shell. `app/onboarding/page.tsx` and `app/cities/[city]/page.tsx` already do this. A new page that calls `readProfile()` needs the same pair.
+Cache Components are on (`cacheComponents` in `next.config.ts`). A page that reads sqlite calls `await io()` from `next/cache`, inside `Suspense`, so the saved row stays out of the prerendered shell. `app/(app)/onboarding/page.tsx` and `app/(app)/cities/[city]/page.tsx` already do this. A new page that calls `readProfile()` needs the same pair.
 
 ## Where to look
 
@@ -41,3 +41,4 @@ Cache Components are on (`cacheComponents` in `next.config.ts`). A page that rea
 - `components/onboarding/use-onboarding.ts` holds the draft and writes it after a short pause.
 - `lib/db.ts` reads and writes sqlite. `lib/profile.ts` is the server actions the client calls.
 - `docs/decisions/local-profile.md` records why the profile page leads with the person. Two other layouts, Proof and Dial, were tried and dropped.
+- `docs/decisions/landing.md` records why the landing leads with a place and a feeling. A route builder (Biglietto) and an editorial page about the locals (Persone) were tried and dropped.

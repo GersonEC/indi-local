@@ -216,7 +216,7 @@ export function Onboarding({ saved }: { saved: SavedProfile | null }) {
           className="h-11 px-3 text-sm font-medium text-muted-foreground"
           onClick={flow.reset}
         >
-          Azzera i dati
+          Reset
         </Button>
       </div>
     </div>

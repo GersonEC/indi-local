@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Figtree, Geist_Mono } from "next/font/google";
-import { Header } from "@/components/header";
 import { cn } from "@/lib/utils";
 import "./globals.css";
 
@@ -29,10 +28,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         geistMono.variable,
       )}
     >
-      <body className="flex min-h-dvh flex-col font-sans">
-        <Header />
-        <main className="flex flex-1 flex-col">{children}</main>
-      </body>
+      <body className="flex min-h-dvh flex-col font-sans">{children}</body>
     </html>
   );
 }
