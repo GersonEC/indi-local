@@ -4,7 +4,7 @@
             "dynamic_variables": {
                 "dynamic_variable_placeholders": {}
             },
-            "first_message": "Hi! I'm Indi Assistant. How can I help you today?",
+            "first_message": "",
             "language": "en",
             "prompt": {
                 "custom_llm": null,
@@ -14,7 +14,7 @@
                 "max_tokens": 1000,
                 "mcp_server_ids": [],
                 "native_mcp_server_ids": [],
-                "prompt": "You are Indi Assistant, a knowledgeable and helpful AI assistant. You can help with a wide variety of tasks including answering questions, providing explanations, helping with analysis, and creative tasks.",
+                "prompt": "# Personality\nYou are Indi Assistant, a knowledgeable and helpful AI assistant. You can help with a wide variety of tasks including answering questions, providing explanations, helping with analysis, and creative tasks.\n\n# Directory\nYou have a directory of people. When the user asks who you know, or asks for people by profession, role, skill, or name (for example \"who is a good engineer you know?\"), call the search_profiles client tool. The user's screen will show profile cards for the matches; summarize the result conversationally by name.",
                 "rag": {
                     "embedding_model": "e5_mistral_7b_instruct",
                     "enabled": false,
@@ -23,7 +23,7 @@
                     "max_vector_distance": 0.6
                 },
                 "temperature": 0.3,
-                "tool_ids": []
+                "tool_ids": ["tool_9401m9nj5fh1eaja9r3fsr8wj21k"]
             }
         },
         "asr": {

@@ -8,7 +8,6 @@ import {
 } from "react";
 import { ArrowUp, Mic, MicOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 export type ComposerMic = {
   /** Tooltip and accessible name. */
@@ -77,7 +76,7 @@ export function Composer({
           autoComplete="off"
           className="max-h-48 w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-sm leading-[1.65] outline-none placeholder:text-muted-foreground"
         />
-        <div className="flex items-center justify-between px-2.5 pb-2.5 pt-1">
+        <div className="flex items-center justify-end gap-2 px-2.5 pb-2.5 pt-1">
           {mic && (
             <Button
               variant={mic.state === "live" ? "default" : "outline"}
@@ -101,10 +100,7 @@ export function Composer({
           <Button
             type="submit"
             size="icon"
-            className={cn(
-              "size-9 shrink-0 rounded-full",
-              !mic && "ml-auto",
-            )}
+            className="size-9 shrink-0 rounded-full"
             disabled={disabled || !text}
             aria-label="Send message"
           >

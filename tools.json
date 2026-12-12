@@ -1,3 +1,9 @@
 {
-    "tools": []
+    "tools": [
+        {
+            "type": "client",
+            "config": "tool_configs\\search-profiles.json",
+            "id": "tool_9401m9nj5fh1eaja9r3fsr8wj21k"
+        }
+    ]
 }

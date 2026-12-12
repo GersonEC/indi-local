@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
   ConversationProvider,
   useConversationControls,
@@ -8,6 +8,8 @@ import {
   useConversationMode,
   useConversationStatus,
 } from "@elevenlabs/react";
+import { Minus } from "lucide-react";
+import { ChatBubble } from "@/components/agent/chat-bubble";
 import { Composer } from "@/components/agent/composer";
 import {
   type ChatMessage,
@@ -15,6 +17,7 @@ import {
 } from "@/components/agent/chat-state";
 import { Messages } from "@/components/agent/messages";
 import { Button } from "@/components/ui/button";
+import { searchProfiles } from "@/lib/profiles";
 import { cn } from "@/lib/utils";
 import {
   AGENT_SESSION_ENDPOINT,
@@ -31,6 +34,8 @@ const EMPTY_MESSAGES: ChatMessage[] = [];
 export function AgentChat() {
   const [messages, dispatch] = useReducer(chatReducer, EMPTY_MESSAGES);
   const [thinking, setThinking] = useState(false);
+  /** False while the panel is minimized to the floating chat bubble. */
+  const [open, setOpen] = useState(true);
   const thinkingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typed = useRef({ text: "", sentAt: 0 });
   const typedCount = useRef(0);
@@ -67,8 +72,35 @@ export function AgentChat() {
     });
   }
 
+  /**
+   * The agent's `search_profiles` client tool (generative UI): the agent
+   * calls it with a role to look for, we render profile cards into the
+   * transcript and return a summary for the agent to speak.
+   */
+  const searchProfilesTool = useCallback(
+    async (parameters: { role?: string }) => {
+      const matches = searchProfiles(parameters?.role);
+      if (matches.length === 0) {
+        return JSON.stringify({ count: 0, names: [] });
+      }
+      dispatch({
+        type: "show-cards",
+        id: `cards-${Date.now()}`,
+        cards: matches,
+        at: Date.now(),
+      });
+      return JSON.stringify({
+        count: matches.length,
+        names: matches.map((profile) => profile.name),
+        roles: matches.map((profile) => profile.role),
+      });
+    },
+    [],
+  );
+
   return (
     <ConversationProvider
+      clientTools={{ search_profiles: searchProfilesTool }}
       onMessage={({ message, role, event_id, response_id }) => {
         if (role === "agent") {
           dispatch({
@@ -135,22 +167,28 @@ export function AgentChat() {
         }
       }}
     >
-      <AgentChatPanel
-        messages={messages}
-        thinking={thinking}
-        onUserMessage={(text) => {
-          typed.current = { text, sentAt: Date.now() };
-          typedCount.current += 1;
-          dispatch({
-            type: "message",
-            id: `typed-${typedCount.current}`,
-            role: "user",
-            text,
-            at: Date.now(),
-          });
-          showThinking();
-        }}
-      />
+      {/* The panel stays mounted while minimized, so the session and the
+          transcript survive the round trip to the bubble and back. */}
+      <div className={open ? "contents" : "hidden"}>
+        <AgentChatPanel
+          messages={messages}
+          thinking={thinking}
+          onMinimize={() => setOpen(false)}
+          onUserMessage={(text) => {
+            typed.current = { text, sentAt: Date.now() };
+            typedCount.current += 1;
+            dispatch({
+              type: "message",
+              id: `typed-${typedCount.current}`,
+              role: "user",
+              text,
+              at: Date.now(),
+            });
+            showThinking();
+          }}
+        />
+      </div>
+      {!open && <ChatBubble onOpen={() => setOpen(true)} />}
     </ConversationProvider>
   );
 }
@@ -158,12 +196,15 @@ export function AgentChat() {
 type AgentChatPanelProps = {
   messages: ChatMessage[];
   thinking: boolean;
+  /** Hides the panel and shows the floating chat bubble. */
+  onMinimize: () => void;
   onUserMessage: (text: string) => void;
 };
 
 function AgentChatPanel({
   messages,
   thinking,
+  onMinimize,
   onUserMessage,
 }: AgentChatPanelProps) {
   const [draft, setDraft] = useState("");
@@ -380,17 +421,22 @@ function AgentChatPanel({
           <span className={cn("size-2 rounded-full", statusColor)} aria-hidden="true" />
           <p>{statusLabel}</p>
         </div>
-        {isConnected ? (
-          <Button variant="outline" onClick={endSession}>
-            End
-          </Button>
-        ) : (
-          status === "connecting" && (
+        <div className="flex items-center gap-2">
+          {status === "connecting" && (
             <Button variant="outline" onClick={handleCancel}>
               Cancel
             </Button>
-          )
-        )}
+          )}
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Minimize chat"
+            title="Minimize chat"
+            onClick={onMinimize}
+          >
+            <Minus />
+          </Button>
+        </div>
       </header>
 
       {problem && (

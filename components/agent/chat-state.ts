@@ -4,6 +4,8 @@
  * so it can be tested outside a component tree.
  */
 
+import type { Profile } from "@/lib/profiles";
+
 export type ChatMessage = {
   id: string;
   role: "user" | "agent" | "notice";
@@ -12,6 +14,8 @@ export type ChatMessage = {
   streaming: boolean;
   /** When the message appeared, as epoch milliseconds. */
   at: number;
+  /** Generative UI: profile cards rendered from a client tool call. */
+  cards?: Profile[];
 };
 
 export type ChatAction =
@@ -21,7 +25,8 @@ export type ChatAction =
   | { type: "reply-delta"; id: string; text: string; at: number }
   | { type: "reply-end"; id: string }
   | { type: "reply-final"; id?: string; fallbackId: string; text: string; at: number }
-  | { type: "reply-correction"; original: string; corrected: string };
+  | { type: "reply-correction"; original: string; corrected: string }
+  | { type: "show-cards"; id: string; cards: Profile[]; at: number };
 
 type ReplyPatch = Partial<Pick<ChatMessage, "text" | "streaming">>;
 
@@ -148,6 +153,20 @@ export function chatReducer(
             },
           ]
         : patchReply(messages, index, { text: action.text, streaming: false });
+    }
+    case "show-cards": {
+      // Generative UI from a client tool call: cards land as their own row.
+      return [
+        ...finishOpenReplies(messages),
+        {
+          id: action.id,
+          role: "agent",
+          text: "",
+          streaming: false,
+          at: action.at,
+          cards: action.cards,
+        },
+      ];
     }
     case "reply-correction": {
       const index = findCorrectedReply(messages, action.original);
