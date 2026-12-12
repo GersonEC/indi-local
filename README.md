@@ -15,13 +15,17 @@ This repo uses pnpm (`packageManager` in `package.json`). Next.js wants Node.js 
 
 `pnpm build` then `pnpm start` runs the production server. `pnpm lint` runs ESLint.
 
-## The two screens
+## The screens
 
-`/` is the onboarding. The first question is whether you are planning a trip, you live in a city and want to show it, or both. Later steps follow that answer. A card fills in as you go. The last step links to Milano.
+`/` will be the landing page. Until it exists it redirects to `/onboarding`.
 
-`/milano` is a map with five locals: Iris, Fabiana, Sabrina, Christian, and Erica. Pick one and their places land as pins. A pin or a video adds that place to a giro. The giro lives in component state and is gone after a refresh. Each person has a page at `/milano/[id]`: portrait, three self-guided routes (Tranquillo, Curioso, Selvaggio), reviews, and a booking column.
+`/onboarding` is the onboarding. The first question is whether you are planning a trip, you live in a city and want to show it, or both. Later steps follow that answer. A card fills in as you go. The last step links to `/cities`.
 
-If you finished onboarding, a line under the Milano title repeats what you said. Dates and pace for a traveler, the neighborhood for a local.
+`/cities` lists Italian cities as tickets. Only Milano is open; the others say "In arrivo" and don't link anywhere. The list, colors, and photos are in `components/cities/cities.ts`. A city with `photo: null` shows its initial instead.
+
+`/cities/milano` is a map with five locals: Iris, Fabiana, Sabrina, Christian, and Erica. With nobody picked, the side panel shows everyone's videos. Pick one and the panel and pins narrow to their places. A pin or a video adds that place to a giro. The giro lives in component state and is gone after a refresh. Each person has a page at `/cities/milano/[id]`: portrait, three self-guided routes (Tranquillo, Curioso, Selvaggio), reviews, and a booking column. Any other city slug is a 404.
+
+The old `/milano` and `/milano/[id]` URLs redirect to the new ones (`redirects` in `next.config.ts`).
 
 ## Saved answers
 
@@ -29,7 +33,7 @@ Answers and the current step are one row in `data/indi.sqlite`. The file appears
 
 The locals, places, videos, and profile copy do not come from that database. They are static, in `components/milano/milano.ts` and `components/milano/profiles.ts`.
 
-Cache Components are on (`cacheComponents` in `next.config.ts`). A page that reads sqlite calls `await io()` from `next/cache`, inside `Suspense`, so the saved row stays out of the prerendered shell. `app/page.tsx` and `app/milano/page.tsx` already do this. A new page that calls `readProfile()` needs the same pair.
+Cache Components are on (`cacheComponents` in `next.config.ts`). A page that reads sqlite calls `await io()` from `next/cache`, inside `Suspense`, so the saved row stays out of the prerendered shell. `app/onboarding/page.tsx` and `app/cities/[city]/page.tsx` already do this. A new page that calls `readProfile()` needs the same pair.
 
 ## Where to look
 

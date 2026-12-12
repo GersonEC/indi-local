@@ -1,9 +1,12 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, ArrowRight, ChevronRight, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { CityMap, type MapPadding, type Pin } from "./city-map";
 import { localOf, stopOf, useGiro, type Giro, type Stop } from "./giro";
+import { ITINERARY_HREF } from "./itinerary";
 import { AllPanel, Avatar, LocalPanel } from "./local-panel";
 import { creators, type Creator } from "./milano";
 import "./milano.css";
@@ -148,29 +151,30 @@ function Sticker({ local, tilt, selected, onSelect }: { local: Creator; tilt: st
 }
 
 function GiroStrip({ giro }: { giro: Giro }) {
+  const filled = giro.stops.length > 0;
   return (
-    <div className="mil-float absolute inset-x-3 bottom-3 z-10 mx-auto flex max-w-[52rem] items-center gap-3 rounded-full bg-foreground py-2 pr-2 pl-5 text-background md:inset-x-4 md:bottom-4">
-      <span className="shrink-0 text-sm font-semibold">Il tuo giro</span>
-      {giro.stops.length ? (
+    <div className="mil-float absolute inset-x-3 bottom-3 z-10 mx-auto flex max-w-[52rem] items-center gap-2 rounded-full bg-foreground py-2 pr-2 pl-5 text-background sm:gap-3 md:inset-x-4 md:bottom-4">
+      <span className={cn("shrink-0 text-sm font-semibold", filled && "max-sm:sr-only")}>Il tuo itinerario</span>
+      {filled ? (
         <>
-          <ol className="mil-rail flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1">
+          <ol className="mil-rail flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 max-sm:-ml-3 sm:gap-1.5">
             {giro.stops.map((stop, i) => {
               const local = localOf(stop.localId);
               return (
                 <Fragment key={stop.id}>
-                  {i > 0 ? <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 opacity-50" /> : null}
+                  {i > 0 ? <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 opacity-50 max-sm:hidden" /> : null}
                   <li className="mil-in flex shrink-0 items-center gap-1 rounded-full p-1" style={{ background: local.tint, color: local.ink }}>
                     <span className="grid size-6 place-items-center rounded-full bg-foreground text-xs font-semibold text-background tabular-nums">
                       {i + 1}
                     </span>
-                    <span className="max-w-[11rem] truncate pl-1 text-sm font-semibold" title={stop.name}>
+                    <span className="max-w-[11rem] truncate pl-1 text-sm font-semibold max-sm:sr-only" title={stop.name}>
                       {stop.name}
                     </span>
                     <button
                       type="button"
                       aria-label={`Togli ${stop.name}`}
                       onClick={() => giro.remove(stop.id)}
-                      className="relative grid size-6 cursor-pointer place-items-center rounded-full before:absolute before:-inset-2"
+                      className="relative grid size-6 cursor-pointer place-items-center rounded-full before:absolute before:-inset-2 max-sm:hidden"
                     >
                       <X aria-hidden="true" className="size-3.5" />
                     </button>
@@ -186,11 +190,20 @@ function GiroStrip({ giro }: { giro: Giro }) {
           >
             Svuota
           </button>
+          <Link
+            href={ITINERARY_HREF}
+            className="mil-press mil-light inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-background pr-3 pl-4 text-sm font-semibold whitespace-nowrap text-foreground select-none"
+          >
+            Vedi itinerario
+            <ChevronRight aria-hidden="true" className="size-4" />
+          </Link>
         </>
-      ) : (
+      ) : giro.ready ? (
         <span className="min-w-0 flex-1 truncate py-2.5 text-sm text-background/70">
           Vuoto, per ora. Tocca + su un posto per aggiungerlo.
         </span>
+      ) : (
+        <span aria-hidden="true" className="h-10 flex-1" />
       )}
     </div>
   );

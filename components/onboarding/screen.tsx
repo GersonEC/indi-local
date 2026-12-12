@@ -10,6 +10,7 @@ import {
   type FormEvent,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import Link from "next/link";
 import { it } from "react-day-picker/locale";
@@ -107,12 +108,21 @@ export function ProgressHeader({ step }: { step: Onboarding["step"] }) {
 
 function StepMotion({ step, children }: { step: string; children: ReactNode }) {
   const mounted = useRef(false);
-  const animate = mounted.current;
-  const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     mounted.current = true;
   }, []);
+
+  return (
+    <StepEnter key={step} mounted={mounted}>
+      {children}
+    </StepEnter>
+  );
+}
+
+function StepEnter({ mounted, children }: { mounted: RefObject<boolean>; children: ReactNode }) {
+  const [animate] = useState(() => mounted.current);
+  const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!animate) return;
@@ -128,10 +138,10 @@ function StepMotion({ step, children }: { step: string; children: ReactNode }) {
       : null;
     const title = root.querySelector<HTMLElement>("[data-step-title]");
     (field ?? title)?.focus({ preventScroll: true });
-  }, [step, animate]);
+  }, [animate]);
 
   return (
-    <div key={step} ref={ref} className={cn("scroll-mt-24", animate && "onb-step-in")}>
+    <div ref={ref} className={cn("scroll-mt-24", animate && "onb-step-in")}>
       {children}
     </div>
   );
@@ -411,10 +421,10 @@ function Actions({
   );
 }
 
-function OpenMilano({ variant = "default" }: { variant?: "default" | "outline" }) {
+function OpenCities({ variant = "default" }: { variant?: "default" | "outline" }) {
   return (
     <Button asChild variant={variant} className={variant === "outline" ? secondaryBtn : primaryBtn}>
-      <Link href="/milano">Trova i locals</Link>
+      <Link href="/cities">Scegli la città</Link>
     </Button>
   );
 }
@@ -871,7 +881,7 @@ function StepActions({ flow }: { flow: Onboarding }) {
     return (
       <div className="-mx-5 mt-8 border-t border-border bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {flow.index === flow.steps.length - 1 ? (
-          <OpenMilano />
+          <OpenCities />
         ) : (
           <Button type="submit" className={primaryBtn}>
             Adesso la tua città
@@ -889,7 +899,7 @@ function StepActions({ flow }: { flow: Onboarding }) {
   if (flow.step === "ready" || flow.step === "bye") {
     return (
       <div className="mt-6">
-        <OpenMilano />
+        <OpenCities />
         <div className="mt-1 flex items-center justify-between">
           <Button type="button" variant="ghost" className={textBtn} onClick={flow.back}>
             Indietro

@@ -44,7 +44,7 @@ export function LocalProfile({ p }: { p: Profile }) {
   return (
     <div className="mx-auto w-full max-w-[72rem] px-5 pt-4 pb-32 md:pb-20">
       <Link
-        href="/milano"
+        href="/cities/milano"
         className="mil-press -ml-2 inline-flex h-11 items-center gap-1 rounded-full pr-4 pl-2 text-sm font-medium text-muted-foreground"
       >
         <ChevronLeft aria-hidden="true" className="size-4" />I locals di Milano

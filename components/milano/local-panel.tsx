@@ -105,7 +105,7 @@ export function LocalPanel({ local, giro }: { local: Creator; giro: Giro }) {
       ) : (
         <div>
           <p className="text-sm leading-normal text-pretty text-muted-foreground">
-            {local.name} non ha ancora video. I suoi posti, da aggiungere al giro:
+            {local.name} non ha ancora video. I suoi posti, da aggiungere all’itinerario:
           </p>
           <div className="mt-3">
             <PlaceChips local={local} giro={giro} />
@@ -195,7 +195,7 @@ function VideoTile({
       <button
         type="button"
         aria-pressed={added}
-        aria-label={added ? `Togli ${video.place.name} dal giro` : `Aggiungi ${video.place.name} al giro`}
+        aria-label={added ? `Togli ${video.place.name} dall’itinerario` : `Aggiungi ${video.place.name} all’itinerario`}
         onClick={() => giro.toggle(stopOf(local.id, video.place))}
         className="mil-add absolute right-2 bottom-2 grid size-10 cursor-pointer place-items-center rounded-full select-none"
         style={added ? { background: local.tint, color: local.ink } : undefined}
@@ -254,7 +254,7 @@ function Percorsi({ local, giro }: { local: Creator; giro: Giro }) {
   return (
     <div>
       <h3 className="text-base leading-snug font-semibold text-balance">I percorsi di {p.name}</h3>
-      <p className="mt-0.5 text-sm leading-normal text-pretty text-muted-foreground">Un tocco e finiscono tutti nel tuo giro.</p>
+      <p className="mt-0.5 text-sm leading-normal text-pretty text-muted-foreground">Un tocco e finiscono tutti nel tuo itinerario.</p>
       <ul className="mt-3 grid gap-2">
         {LEVELS.map((level) => {
           const lvl = p.levels[level.id];
@@ -300,7 +300,7 @@ function ProfileLink({ local }: { local: Creator }) {
     <div className="flex flex-wrap items-center justify-between gap-3">
       <span className="text-sm font-semibold tabular-nums">{fromPrice(p)}</span>
       <Link
-        href={`/milano/${p.id}`}
+        href={`/cities/milano/${p.id}`}
         className="mil-press mil-dark inline-flex h-11 items-center gap-1.5 rounded-full bg-foreground pr-3.5 pl-4 text-sm font-semibold text-background select-none"
       >
         Passa del tempo con {p.name}
