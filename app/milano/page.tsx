@@ -18,7 +18,7 @@ async function SavedMilano() {
   const local = answers?.role === "live";
   return (
     <MilanoLocals
-      title={local ? "Chi racconta Milano con te" : "Con chi vuoi girare Milano?"}
+      title={local ? "Chi racconta Milano con te" : "Ecco i locals di Milano"}
       facts={answers ? factsFor(answers) : null}
     />
   );

@@ -1,5 +1,3 @@
-export const MAP_ID = "1FC76zALI03q2eCFFpkr_NH70BoIZRic";
-
 export const TOTAL_PLACES = 86;
 
 export type Place = { id: string; name: string; tagline: string | null; body: string; lat: number; lng: number };
@@ -262,13 +260,23 @@ export const locals: Local[] = [
 
 export type Video = { id: string; src: string; poster: string; place: Place };
 
-export type Creator = Local & { photo: string | null; hue: number; videos: Video[] };
+export type Creator = Local & { photo: string | null; hue: number; tint: string; ink: string; videos: Video[] };
 
-const PROFILES: Record<string, { photo: string | null; hue: number; uploads: string[] }> = {
-  iris: { photo: "/Iris.avif", hue: 30, uploads: ["mogo", "gesto", "lubna-milano", "bicchierino-bar", "ultramarino"] },
+type Look = { photo: string | null; hue: number; tint: string; ink: string; uploads: string[] };
+
+const PROFILES: Record<string, Look> = {
+  iris: {
+    photo: "/Iris.avif",
+    hue: 30,
+    tint: "oklch(0.74 0.15 38)",
+    ink: "oklch(0.27 0.07 38)",
+    uploads: ["mogo", "gesto", "lubna-milano", "bicchierino-bar", "ultramarino"],
+  },
   fabiana: {
     photo: "/fabiana.avif",
     hue: 150,
+    tint: "oklch(0.87 0.15 122)",
+    ink: "oklch(0.3 0.07 125)",
     uploads: [
       "parco-idroscalo-milano",
       "terrazza-belvedere-di-palazzo-regione-lombardia",
@@ -280,12 +288,22 @@ const PROFILES: Record<string, { photo: string | null; hue: number; uploads: str
   sabrina: {
     photo: "/sabrina.jpg",
     hue: 75,
+    tint: "oklch(0.85 0.14 85)",
+    ink: "oklch(0.3 0.06 70)",
     uploads: ["combo-milano", "casa-museo-boschi-di-stefano", "colibri", "cascina-cuccagna", "fuorimano-otbp"],
   },
-  christian: { photo: "/christian.jpg", hue: 250, uploads: [] },
+  christian: {
+    photo: "/christian.jpg",
+    hue: 250,
+    tint: "oklch(0.74 0.1 200)",
+    ink: "oklch(0.26 0.05 205)",
+    uploads: [],
+  },
   erica: {
     photo: "/Erica.avif",
     hue: 340,
+    tint: "oklch(0.84 0.09 352)",
+    ink: "oklch(0.33 0.11 355)",
     uploads: [
       "circolo-magnolia",
       "otto",
@@ -298,11 +316,19 @@ const PROFILES: Record<string, { photo: string | null; hue: number; uploads: str
 };
 
 export const creators: Creator[] = locals.map((local) => {
-  const profile = PROFILES[local.id] ?? { photo: null, hue: 60, uploads: [] };
+  const profile: Look = PROFILES[local.id] ?? {
+    photo: null,
+    hue: 60,
+    tint: "oklch(0.86 0.03 77)",
+    ink: "oklch(0.3 0.03 77)",
+    uploads: [],
+  };
   return {
     ...local,
     photo: profile.photo,
     hue: profile.hue,
+    tint: profile.tint,
+    ink: profile.ink,
     videos: local.places
       .filter((place) => profile.uploads.includes(place.id))
       .map((place) => ({

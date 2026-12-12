@@ -1,153 +1,134 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { ChevronRight, Pause, Play } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { ArrowRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { creators, MAP_ID, type Creator, type Place, type Video } from "./milano";
+import { CityMap, type MapPadding, type Pin } from "./city-map";
+import { localOf, stopOf, useGiro, type Giro, type Stop } from "./giro";
+import { LocalPanel } from "./local-panel";
+import { creators, type Creator } from "./milano";
+import { eyebrow } from "./profile-parts";
 import "./milano.css";
 
-const eyebrow = "block text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase";
+const TILTS = ["-4deg", "3deg", "-2deg", "4deg", "-3deg"];
 
-function centerOf(places: Place[]) {
-  const lat = places.reduce((sum, place) => sum + place.lat, 0) / places.length;
-  const lng = places.reduce((sum, place) => sum + place.lng, 0) / places.length;
-  return { lat, lng };
-}
-
-function mapSrc(focus: { lat: number; lng: number }, zoom: number) {
-  const params = new URLSearchParams({ mid: MAP_ID, ll: `${focus.lat},${focus.lng}`, z: String(zoom) });
-  return `https://www.google.com/maps/d/embed?${params}`;
+function padding(width: number): MapPadding {
+  if (width >= 1024) return { topLeft: [470, 80], bottomRight: [440, 120] };
+  if (width >= 768) return { topLeft: [40, 300], bottomRight: [420, 120] };
+  return { topLeft: [24, 260], bottomRight: [24, 360] };
 }
 
 export function MilanoLocals({ title, facts }: { title: string; facts: string | null }) {
-  const [localId, setLocalId] = useState(creators[0].id);
-  const [placeId, setPlaceId] = useState<string | null>(null);
-  const [playing, setPlaying] = useState<string | null>(null);
-  const local = creators.find((item) => item.id === localId) ?? creators[0];
-  const place = local.places.find((item) => item.id === placeId);
+  const [localId, setLocalId] = useState<string | null>(null);
+  const giro = useGiro();
+  const local = localId ? localOf(localId) : null;
+  const visible = useMemo(() => (local ? local.places.map((place) => stopOf(local.id, place)) : []), [local]);
+  const pins = usePins(visible, giro.stops);
+
+  useEffect(() => {
+    if (!localId) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape" && !document.querySelector(".leaflet-popup")) setLocalId(null);
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [localId]);
 
   return (
-    <div className="mx-auto grid w-full max-w-[72rem] gap-8 px-5 pt-8 pb-12 md:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
-      <div className="mil-in min-w-0">
+    <div className="relative isolate h-[calc(100dvh-4rem-1px)] min-h-[36rem] w-full overflow-hidden sm:h-[calc(100dvh-5rem-1px)]">
+      <CityMap
+        className="absolute inset-0"
+        pins={pins}
+        route={giro.stops}
+        onToggle={giro.toggle}
+        fitKey={local?.id ?? "nobody"}
+        padding={padding}
+      />
+
+      <div className="mil-float mil-in absolute top-4 left-4 z-10 w-[min(27rem,calc(100%-2rem))] rounded-3xl bg-background p-5">
         <span className={eyebrow}>Milano</span>
-        <h1 className="mt-2 text-3xl leading-[1.18] font-semibold tracking-[-0.02em] text-balance">{title}</h1>
-        {facts ? (
-          <p className="mt-4 text-sm leading-normal text-pretty text-muted-foreground tabular-nums">{facts}</p>
-        ) : null}
-        <div role="group" aria-label="Local" className="mt-6 flex flex-wrap gap-2">
-          {creators.map((item) => {
-            const selected = item.id === local.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => {
-                  setLocalId(item.id);
-                  setPlaceId(null);
-                  setPlaying(null);
-                }}
-                className={cn(
-                  "mil-press inline-flex h-11 cursor-pointer items-center gap-2 rounded-full pr-4 pl-1.5 text-sm font-semibold select-none",
-                  selected ? "bg-foreground text-background" : "bg-muted text-foreground",
-                )}
-              >
-                <Avatar local={item} size={32} />
-                {item.name}
-              </button>
-            );
-          })}
+        <h1 className="mt-2 text-2xl leading-[1.15] font-semibold tracking-[-0.02em] text-balance md:text-3xl">{title}</h1>
+        <p className="mt-2 text-sm leading-normal text-pretty text-muted-foreground">
+          {local ? "Tocca un pin o un video per metterlo nel tuo giro." : "Scegline uno: i suoi posti compaiono sulla mappa."}
+        </p>
+        {facts ? <p className="mt-1 text-sm leading-normal text-muted-foreground tabular-nums max-md:hidden">{facts}</p> : null}
+        <div
+          role="group"
+          aria-label="Locals"
+          className="mil-rail mt-4 flex gap-x-1 gap-y-3 py-1 max-md:-mx-5 max-md:overflow-x-auto max-md:px-5 md:mt-5 md:flex-wrap"
+        >
+          {creators.map((item, i) => (
+            <Sticker
+              key={item.id}
+              local={item}
+              tilt={TILTS[i % TILTS.length]}
+              selected={item.id === localId}
+              onSelect={() => setLocalId(item.id === localId ? null : item.id)}
+            />
+          ))}
         </div>
+      </div>
 
-        <div key={local.id} className="mil-fade mt-8">
-          <div className="flex items-center gap-4">
-            <Avatar local={local} size={64} />
-            <div className="min-w-0">
-              <h2 className="text-xl leading-snug font-semibold tracking-[-0.01em] text-balance">{local.name}</h2>
-              <p className="mt-0.5 text-sm leading-normal text-pretty text-muted-foreground">«{local.theme}»</p>
-              <p className="mt-0.5 text-sm leading-normal text-muted-foreground tabular-nums">
-                {local.videos.length} video · {local.places.length} posti
+      {local ? (
+        <aside
+          aria-label={`Cosa propone ${local.name}`}
+          className="mil-float mil-drawer absolute z-20 flex flex-col overflow-hidden bg-card max-md:inset-x-0 max-md:bottom-0 max-md:max-h-[58%] max-md:rounded-t-3xl md:top-4 md:right-4 md:bottom-24 md:w-[25rem] md:rounded-3xl"
+        >
+          <div className="flex items-center gap-3 border-b border-border p-4">
+            <Avatar local={local} size={48} />
+            <div className="min-w-0 flex-1">
+              <h2 className="text-lg leading-snug font-semibold">{local.name}</h2>
+              <p className="truncate text-sm text-muted-foreground">
+                «{local.theme}» · {local.places.length} posti
               </p>
             </div>
-          </div>
-          <Link
-            href={`/milano/${local.id}`}
-            className="mil-press mt-4 inline-flex h-11 items-center gap-1.5 rounded-full bg-muted pr-3.5 pl-4 text-sm font-semibold select-none"
-          >
-            Il profilo di {local.name}
-            <ChevronRight aria-hidden="true" className="size-4" />
-          </Link>
-
-          {local.videos.length ? (
-            <ul
-              aria-label={`Video di ${local.name}`}
-              className="mil-rail -mx-5 mt-5 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 pb-3"
+            <button
+              type="button"
+              aria-label="Chiudi"
+              onClick={() => setLocalId(null)}
+              className="mil-press grid size-11 cursor-pointer place-items-center rounded-full bg-muted"
             >
-              {local.videos.map((video) => (
-                <li key={video.id} className="snap-start">
-                  <VideoCard
-                    video={video}
-                    playing={playing === video.id}
-                    onToggle={() => {
-                      const next = playing === video.id ? null : video.id;
-                      setPlaying(next);
-                      if (next) setPlaceId(video.place.id);
-                    }}
-                    onEnded={() => setPlaying(null)}
-                  />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="mt-5 flex h-[17rem] flex-col items-center justify-center rounded-2xl bg-muted px-8 text-center">
-              <p className="text-base leading-snug font-semibold text-balance">Ancora nessun video</p>
-              <p className="mt-1.5 text-sm leading-normal text-pretty text-muted-foreground">
-                {local.name} racconta i suoi posti a parole, per ora. I video arrivano qui appena li carica.
-              </p>
-            </div>
-          )}
+              <X aria-hidden="true" className="size-4" />
+            </button>
+          </div>
+          <div key={local.id} className="mil-fade min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+            <LocalPanel local={local} giro={giro} />
+          </div>
+        </aside>
+      ) : null}
 
-          <h3 className="mt-8 text-base leading-snug font-semibold text-balance">I posti di {local.name}</h3>
-          <ul className="mt-4 border-t border-border">
-            {local.places.map((item) => {
-              const selected = item.id === place?.id;
-              return (
-                <li key={item.id} className="border-b border-border">
-                  <button
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => setPlaceId(selected ? null : item.id)}
-                    className={cn(
-                      "mil-row flex w-full cursor-pointer flex-col items-start rounded-md px-2 py-4 text-start select-none",
-                      selected && "bg-muted",
-                    )}
-                  >
-                    {item.tagline ? <span className={eyebrow}>{item.tagline}</span> : null}
-                    <span className="mt-1.5 text-base leading-snug font-semibold text-pretty break-words">
-                      {item.name}
-                    </span>
-                    <span className="mt-1.5 text-sm leading-normal text-pretty text-muted-foreground">
-                      {item.body}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      </div>
-      <div className="min-w-0 max-md:order-first md:sticky md:top-24 md:self-start">
-        <div className="mil-map h-[22rem] overflow-hidden rounded-3xl md:h-[calc(100dvh-8rem)]">
-          <iframe
-            title="La mappa INDI di Milano"
-            src={place ? mapSrc(place, 16) : mapSrc(centerOf(local.places), 13)}
-            className="block h-full w-full border-0 bg-muted"
-            allowFullScreen
-          />
-        </div>
-      </div>
+      <GiroStrip giro={giro} hidden={Boolean(local)} />
     </div>
+  );
+}
+
+function usePins(visible: Stop[], stops: Stop[]): Pin[] {
+  return useMemo(() => {
+    const byId = new Map<string, Stop>();
+    for (const s of visible) byId.set(s.id, s);
+    for (const s of stops) byId.set(s.id, s);
+    return [...byId.values()].map((stop) => {
+      const index = stops.findIndex((s) => s.id === stop.id);
+      return { stop, added: index >= 0, number: index >= 0 ? index + 1 : null };
+    });
+  }, [visible, stops]);
+}
+
+function Sticker({ local, tilt, selected, onSelect }: { local: Creator; tilt: string; selected: boolean; onSelect: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onSelect}
+      className="mil-sticker flex w-[4.5rem] shrink-0 cursor-pointer flex-col items-center select-none"
+    >
+      <span className="mil-face rounded-full p-1" style={{ background: selected ? "var(--foreground)" : local.tint }}>
+        <Avatar local={local} size={56} />
+      </span>
+      <span className="-mt-2 rounded-full px-2.5 py-0.5 text-xs font-semibold" style={{ background: local.tint, color: local.ink, rotate: tilt }}>
+        {local.name}
+      </span>
+    </button>
   );
 }
 
@@ -169,87 +150,63 @@ function Avatar({ local, size }: { local: Creator; size: number }) {
     <span
       aria-hidden="true"
       className="grid shrink-0 place-items-center rounded-full font-semibold select-none"
-      style={{
-        width: size,
-        height: size,
-        fontSize: Math.round(size * 0.42),
-        background: `oklch(0.86 0.07 ${local.hue})`,
-        color: `oklch(0.36 0.09 ${local.hue})`,
-      }}
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.42), background: local.tint, color: local.ink }}
     >
       {local.name[0]}
     </span>
   );
 }
 
-function VideoCard({
-  video,
-  playing,
-  onToggle,
-  onEnded,
-}: {
-  video: Video;
-  playing: boolean;
-  onToggle: () => void;
-  onEnded: () => void;
-}) {
-  const ref = useRef<HTMLVideoElement>(null);
-  const bar = useRef<HTMLSpanElement>(null);
-
-  useEffect(() => {
-    const el = ref.current;
-    const fill = bar.current;
-    if (!el || !fill) return;
-    fill.style.setProperty("transform", "scaleX(0)");
-    if (!playing) {
-      el.pause();
-      el.currentTime = 0;
-      return;
-    }
-    el.play().catch(() => {});
-    let frame = 0;
-    // Progress is written to the DOM directly so playback never re-renders React.
-    function tick() {
-      if (el!.duration) fill!.style.setProperty("transform", `scaleX(${Math.min(1, el!.currentTime / el!.duration)})`);
-      frame = requestAnimationFrame(tick);
-    }
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [playing]);
-
+function GiroStrip({ giro, hidden }: { giro: Giro; hidden: boolean }) {
   return (
-    <button
-      type="button"
-      aria-pressed={playing}
-      aria-label={`${playing ? "Ferma" : "Guarda"} il video su ${video.place.name}`}
-      onClick={onToggle}
-      className="mil-press relative block aspect-[9/16] w-[9.5rem] cursor-pointer overflow-hidden rounded-2xl bg-muted text-start select-none"
+    <div
+      className={cn(
+        "mil-float absolute inset-x-4 bottom-4 z-10 mx-auto flex max-w-[52rem] items-center gap-3 rounded-full bg-foreground py-2 pr-2 pl-5 text-background",
+        hidden && "max-md:hidden",
+      )}
     >
-      <video
-        ref={ref}
-        src={video.src}
-        poster={video.poster}
-        muted
-        playsInline
-        preload="none"
-        onEnded={onEnded}
-        className="absolute inset-0 h-full w-full object-cover"
-      />
-      <span className="pointer-events-none absolute inset-0 rounded-2xl outline outline-1 -outline-offset-1 outline-black/10" />
-      <span className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/75 to-transparent" />
-      <span className="pointer-events-none absolute top-2 right-2 grid size-8 place-items-center rounded-full bg-black/45 text-white backdrop-blur-sm">
-        {playing ? (
-          <Pause aria-hidden="true" className="size-3.5 fill-current" strokeWidth={0} />
-        ) : (
-          <Play aria-hidden="true" className="ml-0.5 size-3.5 fill-current" strokeWidth={0} />
-        )}
-      </span>
-      <span className="pointer-events-none absolute inset-x-0 bottom-0 px-3 pb-3">
-        <span className="line-clamp-2 text-sm leading-snug font-semibold text-pretty text-white">{video.place.name}</span>
-        <span className="mt-2 block h-[3px] overflow-hidden rounded-full bg-white/30">
-          <span ref={bar} className="block h-full origin-left rounded-full bg-white" style={{ transform: "scaleX(0)" }} />
+      <span className="shrink-0 text-sm font-semibold">Il tuo giro</span>
+      {giro.stops.length ? (
+        <>
+          <ol className="mil-rail flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1">
+            {giro.stops.map((stop, i) => {
+              const local = localOf(stop.localId);
+              return (
+                <Fragment key={stop.id}>
+                  {i > 0 ? <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 opacity-50" /> : null}
+                  <li className="mil-in flex shrink-0 items-center gap-1 rounded-full p-1" style={{ background: local.tint, color: local.ink }}>
+                    <span className="grid size-6 place-items-center rounded-full bg-foreground text-xs font-semibold text-background tabular-nums">
+                      {i + 1}
+                    </span>
+                    <span className="max-w-[11rem] truncate pl-1 text-sm font-semibold" title={stop.name}>
+                      {stop.name}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Togli ${stop.name}`}
+                      onClick={() => giro.remove(stop.id)}
+                      className="relative grid size-6 cursor-pointer place-items-center rounded-full before:absolute before:-inset-2"
+                    >
+                      <X aria-hidden="true" className="size-3.5" />
+                    </button>
+                  </li>
+                </Fragment>
+              );
+            })}
+          </ol>
+          <button
+            type="button"
+            onClick={giro.clear}
+            className="mil-press mil-ghost h-10 shrink-0 cursor-pointer rounded-full bg-white/10 px-4 text-sm font-semibold select-none"
+          >
+            Svuota
+          </button>
+        </>
+      ) : (
+        <span className="min-w-0 flex-1 truncate py-2.5 text-sm text-background/70">
+          Vuoto, per ora. Scegli un local e aggiungi i suoi posti.
         </span>
-      </span>
-    </button>
+      )}
+    </div>
   );
 }
