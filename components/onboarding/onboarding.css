@@ -1,0 +1,65 @@
+.onb-press {
+  touch-action: manipulation;
+  transition-property: transform, background-color, color, box-shadow, border-color;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+
+.onb-press:active {
+  transform: scale(0.97);
+}
+
+.onb-field {
+  touch-action: manipulation;
+}
+
+@keyframes onb-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.onb-step-in {
+  animation: onb-step-in 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes onb-stamp {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.onb-stamp {
+  animation: onb-stamp 180ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onb-press:active {
+    transform: none;
+  }
+
+  @keyframes onb-step-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  .onb-step-in {
+    animation-duration: 150ms;
+  }
+
+  .onb-stamp {
+    animation-duration: 120ms;
+  }
+}
