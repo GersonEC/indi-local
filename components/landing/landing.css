@@ -1,0 +1,145 @@
+@keyframes lp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@keyframes lp-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes lp-land {
+  from {
+    opacity: 0;
+    scale: 1.2;
+    rotate: -28deg;
+  }
+}
+
+.lp-rise {
+  animation: lp-rise 520ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+.lp-land {
+  animation: lp-land 420ms cubic-bezier(0.34, 1.4, 0.64, 1) 380ms backwards;
+}
+
+/* Eased, not linear: a two-stop gradient bands visibly over the photo. */
+.lp-scrim {
+  background:
+    linear-gradient(
+      to top,
+      oklch(0.18 0.03 50 / 0.86) 0%,
+      oklch(0.18 0.03 50 / 0.78) 14%,
+      oklch(0.18 0.03 50 / 0.6) 30%,
+      oklch(0.18 0.03 50 / 0.38) 46%,
+      oklch(0.18 0.03 50 / 0.18) 62%,
+      oklch(0.18 0.03 50 / 0.06) 78%,
+      oklch(0.18 0.03 50 / 0) 100%
+    ),
+    linear-gradient(to right, oklch(0.18 0.03 50 / 0.35), oklch(0.18 0.03 50 / 0) 60%);
+}
+
+.lp-marquee {
+  display: flex;
+  width: max-content;
+  animation: lp-marquee 38s linear infinite;
+}
+
+.lp-marquee[data-paused] {
+  animation-play-state: paused;
+}
+
+@keyframes lp-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.lp-press,
+.lp-ink {
+  touch-action: manipulation;
+  transition-property: transform, background-color;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+
+.lp-press:active,
+.lp-ink:active {
+  transform: scale(0.97);
+}
+
+/* Every .lp-press sits on the photo or the dark band. */
+.lp-press:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.lp-ghost {
+  background-color: rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35);
+}
+
+.lp-ink {
+  background-color: var(--ink);
+  color: var(--tint);
+}
+
+.lp-ink:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.lp-link {
+  text-decoration-line: underline;
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.25em;
+  text-decoration-color: color-mix(in oklch, currentColor 35%, transparent);
+  transition: text-decoration-color 150ms ease-out;
+}
+
+.lp-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lp-primary:hover {
+    background-color: color-mix(in oklch, var(--primary), var(--foreground) 10%);
+  }
+
+  .lp-ghost:hover {
+    background-color: rgb(255 255 255 / 0.18);
+  }
+
+  .lp-ink:hover {
+    background-color: color-mix(in oklch, var(--ink), white 14%);
+  }
+
+  .lp-link:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-rise,
+  .lp-land {
+    animation-name: lp-fade;
+    animation-duration: 200ms;
+    animation-delay: 0ms;
+  }
+
+  .lp-marquee {
+    animation: none;
+  }
+
+  .lp-press:active,
+  .lp-ink:active {
+    transform: none;
+  }
+}

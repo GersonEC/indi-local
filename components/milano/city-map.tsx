@@ -49,7 +49,7 @@ function popupFor(pin: Pin, onToggle: () => void) {
   button.type = "button";
   button.className = "mil-pop-btn";
   button.dataset.added = String(pin.added);
-  button.textContent = pin.added ? "Togli dal giro" : "Aggiungi al giro";
+  button.textContent = pin.added ? "Togli dall’itinerario" : "Aggiungi all’itinerario";
   button.addEventListener("click", onToggle);
   root.append(button);
   return root;

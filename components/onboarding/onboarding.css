@@ -7,6 +7,7 @@
 
 .onb-press:active {
   transform: scale(0.97);
+  translate: none;
 }
 
 .onb-field {
@@ -28,17 +29,54 @@
   animation: onb-step-in 220ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-@keyframes onb-stamp {
+.onb-passport {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Card and stickers change page colour together. */
+.onb-passport,
+.onb-tint {
+  transition-property: background-color, color;
+  transition-duration: 300ms;
+  transition-timing-function: ease-out;
+}
+
+/* Same timing as .onb-step-in: the row and the step it records arrive together. */
+@keyframes onb-row-in {
   from {
     opacity: 0;
-  }
-  to {
-    opacity: 1;
+    transform: translateY(6px);
   }
 }
 
-.onb-stamp {
-  animation: onb-stamp 180ms cubic-bezier(0.32, 0.72, 0, 1);
+.onb-row-in {
+  animation: onb-row-in 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* A value inks in once, when it goes from pending to answered. */
+@keyframes onb-ink {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
+.onb-ink {
+  transform-origin: left center;
+  animation: onb-ink 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* The corner stamp lands again with each new answer. */
+@keyframes onb-thump {
+  from {
+    opacity: 0;
+    scale: 1.25;
+    rotate: -24deg;
+  }
+}
+
+.onb-thump {
+  animation: onb-thump 300ms cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -59,7 +97,28 @@
     animation-duration: 150ms;
   }
 
-  .onb-stamp {
-    animation-duration: 120ms;
+  @keyframes onb-row-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes onb-ink {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes onb-thump {
+    from {
+      opacity: 0;
+    }
+  }
+
+  .onb-row-in,
+  .onb-ink,
+  .onb-thump {
+    animation-duration: 150ms;
+    animation-timing-function: ease-out;
   }
 }

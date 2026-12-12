@@ -83,6 +83,11 @@
   outline-offset: 2px;
 }
 
+.mil-press.mil-ghost:focus-visible,
+.mil-press.mil-light:focus-visible {
+  outline-color: var(--background);
+}
+
 .mil-calendar button:focus-visible,
 .mil-calendar [data-focused="true"] button {
   border-color: transparent;
@@ -387,6 +392,10 @@
 
   .mil-press.mil-ghost:hover {
     background-color: rgb(255 255 255 / 0.18);
+  }
+
+  .mil-press.mil-light:hover {
+    background-color: color-mix(in oklch, var(--background), var(--foreground) 10%);
   }
 
   .mil-sticker:not([aria-pressed="true"]):hover .mil-face {

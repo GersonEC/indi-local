@@ -81,7 +81,7 @@ export function GuideCard({ guide, onShowGuide }: GuideCardProps) {
           Show on map
         </button>
         <Link
-          href={`/milano/${guide.id}`}
+          href={`/cities/milano/${guide.id}`}
           target="_blank"
           rel="noopener"
           className="inline-flex h-10 items-center rounded-full bg-muted px-4 text-sm font-semibold text-foreground transition-[transform,background-color] duration-150 select-none hover:bg-muted/70 active:scale-[0.97] motion-reduce:transition-none"

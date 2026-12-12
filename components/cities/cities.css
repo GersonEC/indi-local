@@ -1,0 +1,107 @@
+/* Ticket: photo stub + perforation + body. Notches sit where --cut falls. */
+
+.city-ticket {
+  --notch: 14px;
+  --cut: 13.5rem;
+  position: relative;
+  grid-template-rows: var(--cut) auto;
+  min-height: 25rem;
+  border-radius: 1.75rem;
+  -webkit-tap-highlight-color: transparent;
+  mask:
+    radial-gradient(circle var(--notch) at 0 var(--cut), #0000 calc(100% - 0.5px), #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% var(--cut), #0000 calc(100% - 0.5px), #000) right / 51% 100% no-repeat;
+}
+
+.city-cut {
+  position: absolute;
+  top: var(--cut);
+  left: calc(var(--notch) + 6px);
+  right: calc(var(--notch) + 6px);
+  border-top: 2px dashed;
+  opacity: 0.35;
+}
+
+@media (min-width: 768px) {
+  .city-ticket {
+    --cut: 40%;
+    grid-template-rows: none;
+    grid-template-columns: 40% minmax(0, 1fr);
+    min-height: 18rem;
+    mask:
+      radial-gradient(circle var(--notch) at var(--cut) 0, #0000 calc(100% - 0.5px), #000) top / 100% 51% no-repeat,
+      radial-gradient(circle var(--notch) at var(--cut) 100%, #0000 calc(100% - 0.5px), #000) bottom / 100% 51% no-repeat;
+  }
+
+  .city-featured {
+    min-height: 24rem;
+  }
+
+  .city-cut {
+    top: calc(var(--notch) + 6px);
+    bottom: calc(var(--notch) + 6px);
+    left: var(--cut);
+    right: auto;
+    border-top: 0;
+    border-left: 2px dashed;
+  }
+}
+
+.city-stamp {
+  rotate: -12deg;
+  opacity: 0.8;
+}
+
+a.city-ticket {
+  touch-action: manipulation;
+  transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+a.city-ticket:active {
+  transform: scale(0.99);
+}
+
+a.city-ticket:focus-visible {
+  outline: 3px solid var(--foreground);
+  outline-offset: 4px;
+}
+
+.city-img,
+.city-go,
+.city-stamp {
+  transition-property: transform, rotate;
+  transition-duration: 300ms;
+  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a.city-ticket:hover {
+    transform: rotate(-0.6deg) translateY(-2px);
+  }
+
+  a.city-ticket:hover .city-img {
+    transform: scale(1.04);
+  }
+
+  a.city-ticket:hover .city-go {
+    transform: translate(2px, -2px);
+  }
+
+  a.city-ticket:hover .city-stamp {
+    rotate: -4deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  a.city-ticket,
+  a.city-ticket:hover,
+  a.city-ticket:active,
+  a.city-ticket:hover .city-img,
+  a.city-ticket:hover .city-go {
+    transform: none;
+  }
+
+  a.city-ticket:hover .city-stamp {
+    rotate: -12deg;
+  }
+}
