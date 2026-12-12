@@ -1,0 +1,89 @@
+@keyframes mil-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes mil-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.mil-in {
+  animation: mil-in 280ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
+}
+
+.mil-fade {
+  animation: mil-fade 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.mil-press {
+  touch-action: manipulation;
+  transition-property: transform, background-color, color;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+
+.mil-press:active {
+  transform: scale(0.97);
+}
+
+.mil-row {
+  touch-action: manipulation;
+  transition-property: background-color, color;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+
+.mil-press:focus-visible,
+.mil-row:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+.mil-rail {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(0 0 0 / 0.2) transparent;
+}
+
+.dark .mil-rail {
+  scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+}
+
+.mil-map {
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.1);
+}
+
+.dark .mil-map {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mil-row:hover {
+    background-color: var(--muted);
+  }
+
+  .mil-press:not([aria-pressed="true"]):hover {
+    background-color: color-mix(in oklch, var(--muted), var(--foreground) 8%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mil-in {
+    animation-name: mil-fade;
+    animation-duration: 180ms;
+  }
+
+  .mil-press:active {
+    transform: none;
+  }
+}

@@ -11,6 +11,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import { it } from "react-day-picker/locale";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -24,7 +25,7 @@ import { cn } from "@/lib/utils";
 import {
   AVAILABILITY,
   BUDGETS,
-  CITIES,
+  CITY,
   DAYS,
   FOLLOWERS,
   GROUPS,
@@ -44,13 +45,11 @@ import {
   type Group,
   type Interest,
   type Offer,
-  emailError,
   groupMax,
   progressFor,
   sizeFor,
   stepMeta,
   toggleItem,
-  tripCityLabel,
   tripStops,
 } from "./copy";
 import type { Onboarding } from "./use-onboarding";
@@ -412,6 +411,14 @@ function Actions({
   );
 }
 
+function OpenMilano({ variant = "default" }: { variant?: "default" | "outline" }) {
+  return (
+    <Button asChild variant={variant} className={variant === "outline" ? secondaryBtn : primaryBtn}>
+      <Link href="/milano">Trova i locals</Link>
+    </Button>
+  );
+}
+
 function Restart({ onReset }: { onReset: () => void }) {
   return (
     <Button type="button" variant="ghost" className={textBtn} onClick={onReset}>
@@ -422,22 +429,9 @@ function Restart({ onReset }: { onReset: () => void }) {
 
 export function StepScreen({ flow }: { flow: Onboarding }) {
   const meta = stepMeta(flow.step, flow.answers);
-  const [emailOpen, setEmailOpen] = useState(false);
-
-  useEffect(() => {
-    if (!emailOpen) return;
-    if (!window.matchMedia("(pointer: fine)").matches) return;
-    document.getElementById("field-email")?.focus();
-  }, [emailOpen]);
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (flow.step === "unlock") {
-      const next = emailError(flow.answers.email);
-      if (next) flow.fail(next);
-      else flow.update({ email: flow.answers.email.trim(), emailSent: true });
-      return;
-    }
     flow.submit();
   }
 
@@ -458,8 +452,8 @@ export function StepScreen({ flow }: { flow: Onboarding }) {
       </h1>
       <p className="mt-4 max-w-[65ch] text-base leading-normal text-pretty text-muted-foreground">{meta.lede}</p>
       <form className="mt-6" noValidate onSubmit={onSubmit}>
-        <StepFields flow={flow} emailOpen={emailOpen} />
-        <StepActions flow={flow} emailOpen={emailOpen} openEmail={() => setEmailOpen(true)} />
+        <StepFields flow={flow} />
+        <StepActions flow={flow} />
       </form>
     </StepMotion>
   );
@@ -469,7 +463,7 @@ function messageFor(flow: Onboarding, field: string) {
   return flow.issue?.field === field ? flow.issue.message : undefined;
 }
 
-function StepFields({ flow, emailOpen }: { flow: Onboarding; emailOpen: boolean }) {
+function StepFields({ flow }: { flow: Onboarding }) {
   const { answers } = flow;
   switch (flow.step) {
     case "role":
@@ -489,54 +483,9 @@ function StepFields({ flow, emailOpen }: { flow: Onboarding; emailOpen: boolean 
           density="md"
         />
       );
-    case "city":
-      return (
-        <ChoiceGroup
-          name="Città da visitare"
-          field="city"
-          multiple
-          options={CITIES.map((city) => ({ value: city, label: city }))}
-          values={answers.cities}
-          invalid={flow.issue?.field === "city"}
-          message={messageFor(flow, "city")}
-          onPick={(value) => flow.onEdit({ cities: toggleItem(answers.cities, value) })}
-          layout="stack"
-          density="md"
-        >
-          <div className="mt-4 w-full">
-            <TextControl
-              id="field-city-other"
-              label="Un’altra città"
-              name="city-other"
-              value={answers.cityOther}
-              autoComplete="off"
-              spellCheck={false}
-              data-1p-ignore
-              data-lpignore="true"
-              data-no-autofocus
-              aria-invalid={flow.issue?.field === "city" || undefined}
-              aria-describedby={flow.issue?.field === "city" ? "onboarding-error" : undefined}
-              hint="Se non è tra quelle sopra. Una basta."
-              onChange={(event) => flow.onEdit({ cityOther: event.target.value })}
-            />
-          </div>
-        </ChoiceGroup>
-      );
     case "place":
       return (
         <div className="flex flex-col gap-5">
-          <ChoiceGroup
-            name="city"
-            field="city"
-            legend="Città"
-            options={CITIES.map((city) => ({ value: city, label: city }))}
-            value={answers.city}
-            invalid={flow.issue?.field === "city"}
-            message={messageFor(flow, "city")}
-            onPick={(value) => flow.onEdit({ city: value })}
-            layout="stack"
-            density="md"
-          />
           <TextControl
             id="field-area"
             label="Zona"
@@ -728,7 +677,7 @@ function StepFields({ flow, emailOpen }: { flow: Onboarding; emailOpen: boolean 
         />
       );
     case "unlock":
-      return <UnlockBody flow={flow} emailOpen={emailOpen} />;
+      return <UnlockBody flow={flow} />;
     case "bridge":
       return (
         <div className="flex flex-col gap-3">
@@ -898,7 +847,7 @@ function StepFields({ flow, emailOpen }: { flow: Onboarding; emailOpen: boolean 
     case "bye":
       return (
         <p className="text-base leading-normal text-pretty">
-          {tripCityLabel(flow.answers) ?? ""}
+          {CITY}
           {answers.days ? `, ${answers.days === 4 ? "4 o più giorni" : `${answers.days} giorni`}` : ""}. Il primo
           tratto resta visibile. Quando vuoi raccontare la città, si ricomincia da lì.
         </p>
@@ -908,15 +857,7 @@ function StepFields({ flow, emailOpen }: { flow: Onboarding; emailOpen: boolean 
   }
 }
 
-function StepActions({
-  flow,
-  emailOpen,
-  openEmail,
-}: {
-  flow: Onboarding;
-  emailOpen: boolean;
-  openEmail: () => void;
-}) {
+function StepActions({ flow }: { flow: Onboarding }) {
   if (flow.step === "bridge") {
     return (
       <div className="mt-6">
@@ -929,16 +870,13 @@ function StepActions({
   if (flow.step === "unlock") {
     return (
       <div className="-mx-5 mt-8 border-t border-border bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        {!emailOpen && !flow.answers.emailSent ? (
-          <Button type="button" className={primaryBtn} onClick={openEmail}>
-            Sblocca il percorso
-          </Button>
-        ) : null}
-        {emailOpen && !flow.answers.emailSent ? (
+        {flow.index === flow.steps.length - 1 ? (
+          <OpenMilano />
+        ) : (
           <Button type="submit" className={primaryBtn}>
-            Mandamelo
+            Adesso la tua città
           </Button>
-        ) : null}
+        )}
         <div className="mt-1 flex items-center justify-between">
           <Button type="button" variant="ghost" className={textBtn} onClick={flow.back}>
             Indietro
@@ -950,11 +888,14 @@ function StepActions({
   }
   if (flow.step === "ready" || flow.step === "bye") {
     return (
-      <div className="mt-6 flex items-center justify-between">
-        <Button type="button" variant="ghost" className={textBtn} onClick={flow.back}>
-          Indietro
-        </Button>
-        <Restart onReset={flow.reset} />
+      <div className="mt-6">
+        <OpenMilano />
+        <div className="mt-1 flex items-center justify-between">
+          <Button type="button" variant="ghost" className={textBtn} onClick={flow.back}>
+            Indietro
+          </Button>
+          <Restart onReset={flow.reset} />
+        </div>
       </div>
     );
   }
@@ -967,7 +908,7 @@ function StepActions({
   );
 }
 
-function UnlockBody({ flow, emailOpen }: { flow: Onboarding; emailOpen: boolean }) {
+function UnlockBody({ flow }: { flow: Onboarding }) {
   const stops = tripStops(flow.answers);
   const interests = INTERESTS.filter((item) => flow.answers.interests.includes(item.value))
     .map((item) => item.label)
@@ -975,7 +916,7 @@ function UnlockBody({ flow, emailOpen }: { flow: Onboarding; emailOpen: boolean 
   return (
     <div className="flex flex-col gap-5">
       <p className="text-base leading-normal text-pretty text-muted-foreground">
-        {[tripCityLabel(flow.answers), flow.answers.days ? (flow.answers.days === 4 ? "4 o più giorni" : `${flow.answers.days} giorni`) : null]
+        {[CITY, flow.answers.days ? (flow.answers.days === 4 ? "4 o più giorni" : `${flow.answers.days} giorni`) : null]
           .filter(Boolean)
           .join(" · ")}
         {interests ? `. ${interests}.` : "."}
@@ -984,37 +925,13 @@ function UnlockBody({ flow, emailOpen }: { flow: Onboarding; emailOpen: boolean 
         {stops.map((stop) => (
           <li key={stop.title} className={cn("rounded-2xl px-4 py-3.5", stop.locked ? "bg-muted" : cn("bg-card", raisedShadow))}>
             <p className="text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase">
-              {stop.locked ? "Bloccato" : "Aperto"}
+              {stop.locked ? "Sulla mappa" : "Aperto"}
             </p>
             <p className="mt-1 text-base leading-snug font-medium text-balance">{stop.title}</p>
             <p className="mt-1 text-sm leading-snug text-pretty text-muted-foreground">{stop.detail}</p>
           </li>
         ))}
       </ol>
-      {flow.answers.emailSent ? (
-        <p className="text-base leading-normal text-pretty break-words">
-          Ti mandiamo il resto a {flow.answers.email.trim()}. Il primo tratto è già qui sopra.
-        </p>
-      ) : emailOpen ? (
-        <TextControl
-          id="field-email"
-          label="Email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={flow.answers.email}
-          error={messageFor(flow, "email")}
-          hint="Ti mandiamo qui il tuo percorso."
-          onChange={(event) => flow.onEdit({ email: event.target.value })}
-        />
-      ) : null}
-      {flow.answers.role === "both" ? (
-        <Button type="button" variant="outline" className={secondaryBtn} onClick={() => flow.update({}, true)}>
-          Adesso la tua città
-        </Button>
-      ) : null}
     </div>
   );
 }
@@ -1183,7 +1100,7 @@ function ReadyBody({ answers }: { answers: Answers }) {
     <div className="flex flex-col gap-4">
       <p className="text-2xl leading-snug font-semibold tracking-[-0.01em] text-balance break-words">{answers.name}</p>
       <p className="text-base leading-normal text-pretty">
-        {answers.city}
+        {CITY}
         {answers.area.trim() ? `, ${answers.area.trim()}` : ""}. {offers}
       </p>
       {answers.secret.trim() ? (
@@ -1192,7 +1109,7 @@ function ReadyBody({ answers }: { answers: Answers }) {
       <p className="text-base leading-normal break-all">Ti scriviamo a {answers.contact.trim()}.</p>
       {answers.role === "both" ? (
         <p className="text-sm leading-snug text-pretty text-muted-foreground">
-          Il viaggio a {tripCityLabel(answers) ?? "quelle città"} resta nel percorso. Questa è la parte da local.
+          Il viaggio a {CITY} resta nel percorso. Questa è la parte da local.
         </p>
       ) : null}
     </div>

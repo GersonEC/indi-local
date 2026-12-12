@@ -27,7 +27,7 @@ export const ROLES = [
   },
 ] as const;
 
-export const CITIES = ["Napoli", "Bologna", "Palermo"] as const;
+export const CITY = "Milano";
 
 export const DAYS = [
   { value: 1, label: "1 giorno" },
@@ -157,7 +157,6 @@ export type Followers = (typeof FOLLOWERS)[number]["value"];
 
 export type StepId =
   | "role"
-  | "city"
   | "when"
   | "who"
   | "interests"
@@ -181,9 +180,6 @@ export type StepId =
 
 export type Answers = {
   role?: Role;
-  cities: string[];
-  cityOther: string;
-  city: string;
   undecided: boolean;
   from: string;
   to: string;
@@ -195,8 +191,6 @@ export type Answers = {
   budget?: Budget;
   meet?: Meet;
   transport?: Transport;
-  email: string;
-  emailSent: boolean;
   continueLocal?: boolean;
   localType?: LocalType;
   area: string;
@@ -224,16 +218,11 @@ export type SavedProfile = {
 };
 
 export const initialAnswers: Answers = {
-  cities: [],
-  cityOther: "",
-  city: "",
   undecided: false,
   from: "",
   to: "",
   groupSize: 2,
   interests: [],
-  email: "",
-  emailSent: false,
   area: "",
   offers: [],
   secret: "",
@@ -263,7 +252,6 @@ const LOCAL_STEPS: StepId[] = [
 ];
 
 const TRAVEL_STEPS: StepId[] = [
-  "city",
   "when",
   "who",
   "interests",
@@ -312,11 +300,6 @@ export function stepMeta(step: StepId, answers: Answers) {
         title: "Come vuoi usare INDI?",
         lede: "Le stesse curiosità, da una parte e dall’altra. L’abbinamento viene da lì.",
       };
-    case "city":
-      return {
-        title: "Dove vuoi andare?",
-        lede: "Puoi segnarne più di una. Se manca, scrivila.",
-      };
     case "when":
       return {
         title: "Quando, e per quanti giorni?",
@@ -355,7 +338,7 @@ export function stepMeta(step: StepId, answers: Answers) {
     case "unlock":
       return {
         title: "Il primo tratto è questo.",
-        lede: "Il resto parte solo se lo chiedi. L’email serve a mandartelo, non a farti entrare.",
+        lede: `Il resto lo trovi sulla mappa, tra i posti scelti da chi vive a ${CITY}.`,
       };
     case "bridge":
       return {
@@ -369,7 +352,7 @@ export function stepMeta(step: StepId, answers: Answers) {
       };
     case "place":
       return {
-        title: "Quale città, e quale zona conosci meglio?",
+        title: `Quale zona di ${CITY} conosci meglio?`,
         lede: "Quella che sapresti spiegare a occhi chiusi. Non tutta la cartina.",
       };
     case "loves":
@@ -434,7 +417,6 @@ export function stepMeta(step: StepId, answers: Answers) {
 
 export const ROW_LABEL: Record<StepId, string> = {
   role: "Uso",
-  city: "Città",
   when: "Quando",
   who: "Con chi",
   interests: "Voglia",
@@ -502,13 +484,6 @@ export function isEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
-export function emailError(email?: string): Issue | null {
-  const value = email?.trim() ?? "";
-  if (!value) return { field: "email", message: "Ci serve un’email a cui mandare il percorso." };
-  if (!isEmail(value)) return { field: "email", message: "Questa email non torna." };
-  return null;
-}
-
 function phoneOk(value: string) {
   return value.replace(/\D/g, "").length >= 8;
 }
@@ -517,8 +492,6 @@ export function answerLabel(step: StepId, answers: Answers): string | null {
   switch (step) {
     case "role":
       return labelOf(ROLES, answers.role) ?? null;
-    case "city":
-      return tripCityLabel(answers);
     case "when": {
       const parts: string[] = [];
       if (answers.undecided) parts.push("Date da decidere");
@@ -548,7 +521,6 @@ export function answerLabel(step: StepId, answers: Answers): string | null {
     case "transport":
       return labelOf(TRANSPORTS, answers.transport) ?? null;
     case "unlock":
-      if (answers.emailSent && answers.email.trim()) return `Percorso a ${answers.email.trim()}`;
       return "Primo tratto visibile";
     case "bridge":
       if (answers.continueLocal === true) return "Anche la mia città";
@@ -562,7 +534,7 @@ export function answerLabel(step: StepId, answers: Answers): string | null {
         answers.years && answers.years > 0
           ? `, da ${answers.years} ${answers.years === 1 ? "anno" : "anni"}`
           : "";
-      return `${answers.city}, ${answers.area.trim()}${years}`;
+      return `${CITY}, ${answers.area.trim()}${years}`;
     }
     case "offers": {
       const picked = OFFERS.filter((item) => answers.offers.includes(item.value));
@@ -655,37 +627,18 @@ const STOPS: Record<Interest, (city: string) => { title: string; detail: string 
   }),
 };
 
-export function tripCities(answers: Answers): string[] {
-  const selected = CITIES.filter((city) => answers.cities.includes(city));
-  const other = answers.cityOther.trim().replace(/\s+/g, " ");
-  if (!other) return [...selected];
-  const known = CITIES.find((city) => city.toLocaleLowerCase("it") === other.toLocaleLowerCase("it"));
-  if (!known) return [...selected, other];
-  if (selected.includes(known)) return [...selected];
-  return [...selected, known];
-}
-
-export function tripCityLabel(answers: Answers): string | null {
-  const cities = tripCities(answers);
-  if (cities.length === 0) return null;
-  if (cities.length === 1) return cities[0];
-  if (cities.length === 2) return `${cities[0]} e ${cities[1]}`;
-  return `${cities.slice(0, -1).join(", ")} e ${cities[cities.length - 1]}`;
-}
-
 export function tripStops(answers: Answers) {
-  const city = tripCityLabel(answers) ?? "Napoli";
   const first = INTERESTS.find((item) => answers.interests.includes(item.value));
   const open = first
-    ? STOPS[first.value](city)
+    ? STOPS[first.value](CITY)
     : {
-        title: `Una mattina a ${city}`,
+        title: `Una mattina a ${CITY}`,
         detail: "Senza lista. Il primo posto lo sceglie chi ci vive.",
       };
   return [
     { ...open, locked: false },
-    { title: "Il giorno lento", detail: "Si sblocca con l’email.", locked: true },
-    { title: "Quando il centro si svuota", detail: "Si sblocca con l’email.", locked: true },
+    { title: "Il giorno lento", detail: "Lo scegli sulla mappa, con un local.", locked: true },
+    { title: "Quando il centro si svuota", detail: "Lo scegli sulla mappa, con un local.", locked: true },
   ];
 }
 
@@ -693,10 +646,6 @@ export function validate(step: StepId, answers: Answers): Issue | null {
   switch (step) {
     case "role":
       return answers.role ? null : { field: "role", message: "Scegli da che parte iniziare." };
-    case "city":
-      return tripCities(answers).length
-        ? null
-        : { field: "city", message: "Scegli almeno una città, o scrivine una." };
     case "when":
       if (!answers.undecided && (!answers.from || !answers.to)) {
         return { field: "dates", message: "Aggiungi le date, oppure segna che non le hai ancora." };
@@ -724,7 +673,6 @@ export function validate(step: StepId, answers: Answers): Issue | null {
     case "whoLocal":
       return answers.localType ? null : { field: "whoLocal", message: "Scegli come vuoi starti su INDI." };
     case "place":
-      if (!answers.city) return { field: "city", message: "Scegli la città." };
       if (answers.area.trim().length < 2) {
         return { field: "area", message: "La zona, anche solo un quartiere." };
       }

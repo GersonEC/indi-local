@@ -8,7 +8,6 @@ import {
   type SavedProfile,
   type StepId,
   buildSteps,
-  emailError,
   initialAnswers,
   skippable,
   validate,
@@ -69,10 +68,6 @@ export function useOnboarding(saved: SavedProfile | null) {
     const next = { ...answers, ...partial };
     setAnswers(next);
     if (!live) return;
-    if (issue?.field === "email") {
-      setIssue(emailError(next.email));
-      return;
-    }
     setIssue(validate(step, next));
   }
 
