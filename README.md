@@ -23,6 +23,12 @@ This repo uses pnpm (`packageManager` in `package.json`). Next.js wants Node.js 
 
 If you finished onboarding, a line under the Milano title repeats what you said. Dates and pace for a traveler, the neighborhood for a local.
 
+### The assistant on `/milano`
+
+A chat bubble is docked in the bottom right corner of the map, next to the giro bar. It opens an ElevenLabs voice and text agent over the side panel. The agent answers from the same static data as the map. It calls two client tools (`components/agent/agent-chat.tsx`): `search_places` finds places and `search_guides` finds the five locals, using `components/milano/search.ts`. Matches show up as place cards and guide cards. **View on map** on a card minimizes the chat and highlights that place on the map. It does not touch the selected local or the giro; the place is added to the pins already shown, and a click on the empty map clears the highlight.
+
+It needs `ELEVENLABS_API_KEY` in `.env`. The agent, its prompt and its tools live on ElevenLabs. `agents.json`, `agent_configs/` and `tool_configs/` are the CLI's local copies. The tools in `tool_configs/` (`search-places.json`, `search-guides.json`) are created on the agent, and its prompt names them. Change one of these and push it with the ElevenLabs CLI, or the agent will not know.
+
 ## Saved answers
 
 Answers and the current step are one row in `data/indi.sqlite`. The file appears on the first save. `data/` is gitignored. **Azzera i dati**, at the bottom of onboarding, deletes the row.

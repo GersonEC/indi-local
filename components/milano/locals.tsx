@@ -1,8 +1,9 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
-import { CityMap, type MapPadding, type Pin } from "./city-map";
+import { useMapRequest } from "./assistant";
+import { CityMap, type MapFocus, type MapPadding, type Pin } from "./city-map";
 import { localOf, stopOf, useGiro, type Giro, type Stop } from "./giro";
 import { AllPanel, Avatar, LocalPanel } from "./local-panel";
 import { creators, type Creator } from "./milano";
@@ -11,6 +12,8 @@ import "./milano.css";
 const TILTS = ["-4deg", "3deg", "-2deg", "4deg", "-3deg"];
 
 const ALL: Stop[] = creators.flatMap((c) => c.places.map((place) => stopOf(c.id, place)));
+
+const STOP_BY_ID = new Map(ALL.map((stop) => [stop.id, stop]));
 
 const CITY: Stop[] = ALL.filter((s) => Math.abs(s.lat - 45.4642) < 0.08 && Math.abs(s.lng - 9.19) < 0.12);
 
@@ -22,9 +25,32 @@ function padding(width: number): MapPadding {
 export function MilanoLocals({ title }: { title: string }) {
   const [localId, setLocalId] = useState<string | null>(null);
   const giro = useGiro();
+  const [focus, setFocus] = useState<MapFocus | null>(null);
   const local = localId ? localOf(localId) : null;
   const visible = useMemo(() => (local ? local.places.map((place) => stopOf(local.id, place)) : ALL), [local]);
-  const pins = usePins(visible, giro.stops);
+  const focused = focus ? (STOP_BY_ID.get(focus.id) ?? null) : null;
+  const pins = usePins(visible, giro.stops, focused);
+
+  const clearFocus = useCallback(() => setFocus(null), []);
+
+  // The assistant's cards ask the map to do something: highlight a place, or
+  // open a guide. If the card was clicked on another page, the request is
+  // already waiting when the map mounts. A highlighted place joins the pins
+  // that are shown and a guide opens their panel; the giro stays as it is.
+  const { request, done } = useMapRequest();
+  const [applied, setApplied] = useState<number | null>(null);
+  if (request && request.token !== applied) {
+    setApplied(request.token);
+    if (request.kind === "place") {
+      if (STOP_BY_ID.has(request.id)) setFocus({ id: request.id, token: request.token });
+    } else {
+      setFocus(null);
+      setLocalId(request.id);
+    }
+  }
+  useEffect(() => {
+    if (request) done(request.token);
+  }, [request, done]);
 
   useEffect(() => {
     if (!localId) return;
@@ -45,6 +71,8 @@ export function MilanoLocals({ title }: { title: string }) {
         fitKey={local?.id ?? "all"}
         fit={local ? undefined : CITY}
         padding={padding}
+        focus={focus}
+        onClearFocus={clearFocus}
       />
 
       <div className="mil-float mil-in absolute inset-x-3 top-3 z-10 rounded-3xl bg-background px-3 py-2 md:top-4 md:right-auto md:left-4 md:max-w-[calc(100%-29rem)]">
@@ -117,16 +145,17 @@ export function MilanoLocals({ title }: { title: string }) {
   );
 }
 
-function usePins(visible: Stop[], stops: Stop[]): Pin[] {
+function usePins(visible: Stop[], stops: Stop[], focused: Stop | null): Pin[] {
   return useMemo(() => {
     const byId = new Map<string, Stop>();
     for (const s of visible) byId.set(s.id, s);
     for (const s of stops) byId.set(s.id, s);
+    if (focused) byId.set(focused.id, focused);
     return [...byId.values()].map((stop) => {
       const index = stops.findIndex((s) => s.id === stop.id);
       return { stop, added: index >= 0, number: index >= 0 ? index + 1 : null };
     });
-  }, [visible, stops]);
+  }, [visible, stops, focused]);
 }
 
 function Sticker({ local, tilt, selected, onSelect }: { local: Creator; tilt: string; selected: boolean; onSelect: () => void }) {
@@ -149,7 +178,7 @@ function Sticker({ local, tilt, selected, onSelect }: { local: Creator; tilt: st
 
 function GiroStrip({ giro }: { giro: Giro }) {
   return (
-    <div className="mil-float absolute inset-x-3 bottom-3 z-10 mx-auto flex max-w-[52rem] items-center gap-3 rounded-full bg-foreground py-2 pr-2 pl-5 text-background md:inset-x-4 md:bottom-4">
+    <div className="mil-float absolute bottom-3 left-3 right-[4.75rem] z-10 mx-auto flex max-w-[52rem] items-center gap-3 rounded-full bg-foreground py-2 pr-2 pl-5 text-background md:right-[5.5rem] md:left-4 md:bottom-4">
       <span className="shrink-0 text-sm font-semibold">Il tuo giro</span>
       {giro.stops.length ? (
         <>
