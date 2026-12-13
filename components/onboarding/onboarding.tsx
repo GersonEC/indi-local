@@ -4,7 +4,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { Stamp } from "@/components/cities/stamp";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { answerLabel, CITY, INTERESTS, ROW_LABEL, type SavedProfile, type StepId } from "./copy";
+import { answerLabel, CITY, INTERESTS, ROW_LABEL, tripCity, type SavedProfile, type StepId } from "./copy";
 import "./onboarding.css";
 import { useSavedProfile } from "./saved";
 import { ProgressHeader, StepScreen } from "./screen";
@@ -33,7 +33,13 @@ type Row = { id: string; label: string; value: string; chips: string[]; pending:
 
 type Page = { tint: string; ink: string; words: string };
 
-const TRIP_PAGE: Page = { tint: "oklch(0.87 0.16 92)", ink: "oklch(0.36 0.14 358)", words: `${CITY} · in viaggio · indi ·` };
+function tripPage(city: string | null): Page {
+  return {
+    tint: "oklch(0.87 0.16 92)",
+    ink: "oklch(0.36 0.14 358)",
+    words: city ? `${city} · in viaggio · indi ·` : "In viaggio · indi ·",
+  };
+}
 const LOCAL_PAGE: Page = { tint: "oklch(0.87 0.15 122)", ink: "oklch(0.3 0.07 125)", words: `${CITY} · local · indi ·` };
 
 const TILTS = ["-3deg", "2deg", "-1.5deg", "3deg", "-2deg"];
@@ -46,7 +52,21 @@ function useEnters(ready: Ready) {
   return enters;
 }
 
-function Passport({ id, title, page, rows, ready }: { id: string; title: string; page: Page; rows: Row[]; ready: Ready }) {
+function Passport({
+  id,
+  title,
+  page,
+  rows,
+  ready,
+  place,
+}: {
+  id: string;
+  title: string;
+  page: Page;
+  rows: Row[];
+  ready: Ready;
+  place: string;
+}) {
   const filled = rows.filter((row) => !row.pending).length;
   const [prevFilled, setPrevFilled] = useState(filled);
   const [stamps, setStamps] = useState(0);
@@ -54,7 +74,7 @@ function Passport({ id, title, page, rows, ready }: { id: string; title: string;
     setPrevFilled(filled);
     if (filled > prevFilled) setStamps((n) => n + 1);
   }
-  const code = `P<ITA${CITY.toUpperCase()}<<INDI<<${String(filled).padStart(2, "0")}`.padEnd(44, "<");
+  const code = `P<ITA${place.toUpperCase()}<<INDI<<${String(filled).padStart(2, "0")}`.padEnd(44, "<");
   return (
     <div
       className="onb-passport relative overflow-hidden rounded-[1.75rem]"
@@ -178,7 +198,10 @@ function OnboardingFlow({ saved }: { saved: SavedProfile | null }) {
   });
   const latest = [...rows].reverse().find((row) => !row.pending)?.value ?? "Il passaporto si riempie qui";
   const title = cardTitle(flow.step, flow.answers.role);
-  const page = LOCAL.includes(flow.step) ? LOCAL_PAGE : TRIP_PAGE;
+  const localStep = LOCAL.includes(flow.step);
+  const going = tripCity(flow.answers)?.name ?? null;
+  const page = localStep ? LOCAL_PAGE : tripPage(going);
+  const place = localStep ? CITY : (going ?? "VIAGGIO");
 
   return (
     <div className="flex flex-1 flex-col bg-background">
@@ -206,11 +229,11 @@ function OnboardingFlow({ saved }: { saved: SavedProfile | null }) {
                 <Stamp id="passport-stamp-mini" words={page.words} className="size-12 shrink-0 rotate-[-12deg] opacity-80 group-open:hidden" />
               </summary>
               <div className="mt-3">
-                <Passport id="passport-stamp-sm" title={title} page={page} rows={rows} ready={ready} />
+                <Passport id="passport-stamp-sm" title={title} page={page} rows={rows} ready={ready} place={place} />
               </div>
             </details>
             <div className="hidden md:block">
-              <Passport id="passport-stamp-md" title={title} page={page} rows={rows} ready={ready} />
+              <Passport id="passport-stamp-md" title={title} page={page} rows={rows} ready={ready} place={place} />
             </div>
           </div>
         </div>

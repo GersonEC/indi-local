@@ -69,3 +69,4 @@ The locals, places, videos, and profile copy are static, in `components/milano/m
 - `components/onboarding/saved.ts` reads and writes the draft in `localStorage`.
 - `docs/decisions/local-profile.md` records why the profile page leads with the person. Two other layouts, Proof and Dial, were tried and dropped.
 - `docs/decisions/landing.md` records why the landing leads with a place and a feeling. A route builder (Biglietto) and an editorial page about the locals (Persone) were tried and dropped.
+- `docs/decisions/city-picker.md` records why the first onboarding step is a single search field for any city. A Milano-first card (Milano prima) and a full-screen search sheet (Pagina intera) were tried and dropped.

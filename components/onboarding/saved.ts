@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { initialAnswers, type Answers, type SavedProfile } from "./copy";
+import { initialAnswers, tripCity, type Answers, type SavedProfile } from "./copy";
 
 const KEY = "indi:onboarding";
 const listeners = new Set<() => void>();
@@ -31,6 +31,7 @@ function normalizeAnswers(value: unknown): Answers | null {
     channel: raw.channel === "whatsapp" ? "whatsapp" : "email",
     consent: raw.consent === true,
     undecided: raw.undecided === true,
+    city: tripCity({ city: typeof raw.city === "string" ? raw.city : undefined })?.slug,
   };
 }
 

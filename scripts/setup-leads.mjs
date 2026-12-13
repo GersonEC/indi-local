@@ -29,6 +29,17 @@ await sql`
     constraint leads_email_unique unique (email)
   )
 `;
+await sql`
+  create table if not exists city_waitlist (
+    id bigint generated always as identity primary key,
+    email text not null,
+    place_id bigint not null,
+    city text not null,
+    region text not null default '',
+    created_at timestamptz not null default now(),
+    constraint city_waitlist_email_place_unique unique (email, place_id)
+  )
+`;
 await sql`insert into leads (email) values ('probe@example.com') on conflict (email) do nothing`;
 const rows = await sql`select count(*)::int as n from leads where email = 'probe@example.com'`;
 await sql`delete from leads where email = 'probe@example.com'`;

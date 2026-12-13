@@ -13,13 +13,23 @@ import {
 } from "./copy";
 import { resetProfile, saveProfile } from "./saved";
 
+/** Profiles saved before the destination step assumed Milano, the only open city. */
+function resume(saved: SavedProfile | null): { answers: Answers; index: number } {
+  if (!saved) return { answers: initialAnswers, index: 0 };
+  if (saved.answers.city || saved.index === 0) {
+    return { answers: saved.answers, index: saved.index };
+  }
+  return { answers: { ...saved.answers, city: "milano" }, index: saved.index + 1 };
+}
+
 export function useOnboarding(saved: SavedProfile | null) {
-  const [answers, setAnswers] = useState<Answers>(saved?.answers ?? initialAnswers);
-  const [rawIndex, setRawIndex] = useState(saved?.index ?? 0);
+  const resumed = resume(saved);
+  const [answers, setAnswers] = useState<Answers>(resumed.answers);
+  const [rawIndex, setRawIndex] = useState(resumed.index);
   const [issue, setIssue] = useState<Issue | null>(null);
   const [live, setLive] = useState(false);
   const [epoch, setEpoch] = useState(0);
-  const snapshot = useRef(JSON.stringify({ answers: saved?.answers ?? initialAnswers, index: saved?.index ?? 0 }));
+  const snapshot = useRef(JSON.stringify({ answers: resumed.answers, index: resumed.index }));
 
   useEffect(() => {
     const next = JSON.stringify({ answers, index: rawIndex });
@@ -33,7 +43,7 @@ export function useOnboarding(saved: SavedProfile | null) {
 
   const steps = buildSteps(answers);
   const index = Math.min(rawIndex, steps.length - 1);
-  const step: StepId = steps[index] ?? "when";
+  const step: StepId = steps[index] ?? "city";
 
   function fail(next: Issue) {
     setIssue(next);

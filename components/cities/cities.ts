@@ -13,6 +13,9 @@ export type City = {
   tint: string;
   ink: string;
   live: boolean;
+  /** GeoNames id, the key world search results are matched on. */
+  geoname: number;
+  region: string;
 };
 
 export const cities: City[] = [
@@ -26,6 +29,8 @@ export const cities: City[] = [
     tint: "oklch(0.87 0.16 92)",
     ink: "oklch(0.36 0.14 358)",
     live: true,
+    geoname: 3173435,
+    region: "Lombardia",
   },
   {
     slug: "roma",
@@ -37,6 +42,8 @@ export const cities: City[] = [
     tint: "oklch(0.74 0.15 38)",
     ink: "oklch(0.27 0.07 38)",
     live: false,
+    geoname: 3169070,
+    region: "Lazio",
   },
   {
     slug: "napoli",
@@ -48,6 +55,8 @@ export const cities: City[] = [
     tint: "oklch(0.74 0.1 200)",
     ink: "oklch(0.26 0.05 205)",
     live: false,
+    geoname: 3172394,
+    region: "Campania",
   },
   {
     slug: "firenze",
@@ -59,6 +68,8 @@ export const cities: City[] = [
     tint: "oklch(0.87 0.15 122)",
     ink: "oklch(0.3 0.07 125)",
     live: false,
+    geoname: 3176959,
+    region: "Toscana",
   },
   {
     slug: "bologna",
@@ -70,6 +81,8 @@ export const cities: City[] = [
     tint: "oklch(0.84 0.09 352)",
     ink: "oklch(0.33 0.11 355)",
     live: false,
+    geoname: 3181928,
+    region: "Emilia-Romagna",
   },
   {
     slug: "torino",
@@ -81,6 +94,8 @@ export const cities: City[] = [
     tint: "oklch(0.82 0.08 290)",
     ink: "oklch(0.3 0.09 290)",
     live: false,
+    geoname: 3165524,
+    region: "Piemonte",
   },
   {
     slug: "palermo",
@@ -92,6 +107,8 @@ export const cities: City[] = [
     tint: "oklch(0.8 0.12 60)",
     ink: "oklch(0.3 0.07 50)",
     live: false,
+    geoname: 2523920,
+    region: "Sicilia",
   },
 ];
 

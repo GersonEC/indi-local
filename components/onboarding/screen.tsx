@@ -50,8 +50,13 @@ import {
   sizeFor,
   stepMeta,
   toggleItem,
+  tripCityName,
+  tripMapHref,
   tripStops,
 } from "./copy";
+import { CityField } from "./city-field";
+import { placeForSlug, type Place } from "./city-search";
+import { CityWaitlist } from "./city-waitlist";
 import type { Onboarding } from "./use-onboarding";
 
 export const raisedShadow =
@@ -390,17 +395,21 @@ function Actions({
   flow,
   submitLabel = "Continua",
   showSubmit = true,
+  submitDisabled = false,
+  submitDescribedBy,
   skipLabel = "Salta",
 }: {
   flow: Onboarding;
   submitLabel?: string;
   showSubmit?: boolean;
+  submitDisabled?: boolean;
+  submitDescribedBy?: string;
   skipLabel?: string;
 }) {
   return (
     <div className="-mx-5 mt-8 border-t border-border bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       {showSubmit ? (
-        <Button type="submit" className={primaryBtn}>
+        <Button type="submit" className={primaryBtn} disabled={submitDisabled} aria-describedby={submitDescribedBy}>
           {submitLabel}
         </Button>
       ) : null}
@@ -420,10 +429,12 @@ function Actions({
   );
 }
 
-function OpenCities({ variant = "default" }: { variant?: "default" | "outline" }) {
+function OpenCities({ answers, variant = "default" }: { answers: Answers; variant?: "default" | "outline" }) {
+  const href = tripMapHref(answers);
+  const label = href ? `Apri la mappa di ${tripCityName(answers)}` : "Scegli la città";
   return (
     <Button asChild variant={variant} className={variant === "outline" ? secondaryBtn : primaryBtn}>
-      <Link href="/cities">Scegli la città</Link>
+      <Link href={href ?? "/cities"}>{label}</Link>
     </Button>
   );
 }
@@ -472,9 +483,83 @@ function messageFor(flow: Onboarding, field: string) {
   return flow.issue?.field === field ? flow.issue.message : undefined;
 }
 
+function dayCount(days?: number) {
+  if (days === 1) return "1 giorno";
+  if (days === 4) return "4 o più giorni";
+  if (days) return `${days} giorni`;
+  return null;
+}
+
+function CityStep({ flow }: { flow: Onboarding }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<Place | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [round, setRound] = useState(0);
+  const message = messageFor(flow, "city");
+  const value = pending ?? placeForSlug(flow.answers.city);
+
+  function pick(place: Place) {
+    if (place.live && place.slug) {
+      setPending(null);
+      flow.update({ city: place.slug });
+      return;
+    }
+    setPending(place);
+    flow.update({ city: undefined });
+    setAsking(true);
+  }
+
+  function clear() {
+    setPending(null);
+    if (flow.answers.city) flow.update({ city: undefined });
+  }
+
+  function otherCity() {
+    clear();
+    setAsking(false);
+    setRound((n) => n + 1);
+    requestAnimationFrame(() => input.current?.focus());
+  }
+
+  return (
+    <>
+      <CityField
+        key={round}
+        id="field-city"
+        inputRef={input}
+        value={value}
+        invalid={Boolean(message)}
+        describedBy={message ? "onboarding-error" : pending ? "city-closed" : undefined}
+        onPick={pick}
+        onClear={clear}
+      />
+      {pending ? (
+        <div id="city-closed" className="mt-4 rounded-2xl bg-muted px-4 py-3.5 text-sm leading-snug text-pretty">
+          <p>
+            {pending.name} non è ancora su INDI. Per continuare, scegli una città aperta come Milano.
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            className={cn(textBtn, "-ml-3 underline underline-offset-4")}
+            onClick={() => setAsking(true)}
+          >
+            Avvisami quando apre
+          </Button>
+        </div>
+      ) : null}
+      <FieldError message={message} />
+      <CityWaitlist place={pending} open={asking} onClose={() => setAsking(false)} onOtherCity={otherCity} />
+      <Actions flow={flow} submitDisabled={Boolean(pending)} submitDescribedBy={pending ? "city-closed" : undefined} />
+    </>
+  );
+}
+
 function StepFields({ flow }: { flow: Onboarding }) {
   const { answers } = flow;
   switch (flow.step) {
+    case "city":
+      return <CityStep flow={flow} />;
     case "place":
       return (
         <div className="flex flex-col gap-5">
@@ -839,8 +924,8 @@ function StepFields({ flow }: { flow: Onboarding }) {
     case "bye":
       return (
         <p className="text-base leading-normal text-pretty">
-          {CITY}
-          {answers.days ? `, ${answers.days === 4 ? "4 o più giorni" : `${answers.days} giorni`}` : ""}. Il primo
+          {tripCityName(answers)}
+          {answers.days ? `, ${dayCount(answers.days)}` : ""}. Il primo
           tratto resta visibile. Quando vuoi raccontare la città, si ricomincia da lì.
         </p>
       );
@@ -850,6 +935,7 @@ function StepFields({ flow }: { flow: Onboarding }) {
 }
 
 function StepActions({ flow }: { flow: Onboarding }) {
+  if (flow.step === "city") return null;
   if (flow.step === "bridge") {
     return (
       <div className="mt-6">
@@ -863,7 +949,7 @@ function StepActions({ flow }: { flow: Onboarding }) {
     return (
       <div className="-mx-5 mt-8 border-t border-border bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {flow.index === flow.steps.length - 1 ? (
-          <OpenCities />
+          <OpenCities answers={flow.answers} />
         ) : (
           <Button type="submit" className={primaryBtn}>
             Adesso la tua città
@@ -881,7 +967,7 @@ function StepActions({ flow }: { flow: Onboarding }) {
   if (flow.step === "ready" || flow.step === "bye") {
     return (
       <div className="mt-6">
-        <OpenCities />
+        <OpenCities answers={flow.answers} />
         <div className="mt-1 flex items-center justify-between">
           <Button type="button" variant="ghost" className={textBtn} onClick={flow.back}>
             Indietro
@@ -908,7 +994,7 @@ function UnlockBody({ flow }: { flow: Onboarding }) {
   return (
     <div className="flex flex-col gap-5">
       <p className="text-base leading-normal text-pretty text-muted-foreground">
-        {[CITY, flow.answers.days ? (flow.answers.days === 4 ? "4 o più giorni" : `${flow.answers.days} giorni`) : null]
+        {[tripCityName(flow.answers), dayCount(flow.answers.days)]
           .filter(Boolean)
           .join(" · ")}
         {interests ? `. ${interests}.` : "."}
