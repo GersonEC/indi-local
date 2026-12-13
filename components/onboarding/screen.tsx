@@ -1,5 +1,6 @@
 "use client";
 
+import { Sparkles } from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -11,6 +12,7 @@ import {
   type RefObject,
 } from "react";
 import Link from "next/link";
+import { tripPreferences } from "@/components/milano/preferences";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -363,6 +365,27 @@ function OpenCities({ answers, variant = "default" }: { answers: Answers; varian
     <Button asChild variant={variant} className={variant === "outline" ? secondaryBtn : primaryBtn}>
       <Link href={href ?? "/cities"}>{label}</Link>
     </Button>
+  );
+}
+
+/**
+ * The way out of onboarding. A visitor who gave interests gets the main button
+ * to have the assistant plan their itinerary from the passport; the cities
+ * list stays one tap away. Without interests it is just the cities list.
+ */
+function FinishButtons({ answers }: { answers: Answers }) {
+  const href = tripMapHref(answers);
+  if (!href || !tripPreferences(answers)) return <OpenCities answers={answers} />;
+  return (
+    <div className="grid gap-2">
+      <Button asChild className={primaryBtn}>
+        <Link href={`${href}?assistant=itinerary`}>
+          <Sparkles aria-hidden="true" className="size-4" />
+          Create your itinerary with AI
+        </Link>
+      </Button>
+      <OpenCities answers={answers} variant="outline" />
+    </div>
   );
 }
 
@@ -839,7 +862,7 @@ function StepActions({ flow }: { flow: Onboarding }) {
     return (
       <div className="-mx-5 mt-8 border-t border-border bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {flow.index === flow.steps.length - 1 ? (
-          <OpenCities answers={flow.answers} />
+          <FinishButtons answers={flow.answers} />
         ) : (
           <Button type="submit" className={primaryBtn}>
             Adesso la tua città
@@ -857,7 +880,7 @@ function StepActions({ flow }: { flow: Onboarding }) {
   if (flow.step === "ready" || flow.step === "bye") {
     return (
       <div className="mt-6">
-        <OpenCities answers={flow.answers} />
+        <FinishButtons answers={flow.answers} />
         <div className="mt-1 flex items-center justify-between">
           <Button type="button" variant="ghost" className={textBtn} onClick={flow.back}>
             Indietro

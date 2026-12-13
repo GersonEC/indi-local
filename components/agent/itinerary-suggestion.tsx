@@ -2,6 +2,7 @@
 
 import { Route } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ITINERARY_PROMPT } from "@/components/agent/suggestions";
 import { interestLabels, joinList, type TripPreferences } from "@/components/milano/preferences";
 
 type ItinerarySuggestionProps = {
@@ -57,7 +58,7 @@ export function ItinerarySuggestion({ preferences, onSuggest }: ItinerarySuggest
       <button
         type="button"
         onClick={() =>
-          onSuggest(saved ? "Create an itinerary for me based on my interests." : "Plan me a day in Milano.")
+          onSuggest(saved ? ITINERARY_PROMPT : "Plan me a day in Milano.")
         }
         className="mt-2.5 inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-full bg-foreground px-4 text-sm font-semibold text-background transition-[transform,background-color] duration-150 select-none hover:bg-foreground/85 active:scale-[0.97] motion-reduce:transition-none"
       >

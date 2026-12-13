@@ -120,6 +120,19 @@
   }
 }
 
+/* The itinerary strip scrolls sideways without a scrollbar, which would
+   otherwise take height from the pill and push the stops up. The right edge
+   fades to show there is more. */
+.mil-rail-quiet {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+}
+
+.mil-rail-quiet::-webkit-scrollbar {
+  display: none;
+}
+
 .mil-float {
   box-shadow:
     0 0 0 1px rgb(0 0 0 / 0.06),
@@ -288,6 +301,71 @@
   }
 }
 
+/* A stop of the assistant's itinerary, numbered in the order it was chosen. */
+.mil-pin[data-plan="true"] {
+  width: 32px;
+  height: 32px;
+  background: var(--foreground);
+  color: var(--background);
+  box-shadow: 0 0 0 3px var(--pin-bg), 0 3px 10px rgb(0 0 0 / 0.35);
+}
+
+.mil-pin[data-plan-in] {
+  animation: mil-plan-in 460ms cubic-bezier(0.34, 1.5, 0.64, 1) backwards;
+  animation-delay: calc(var(--n) * 160ms);
+}
+
+@keyframes mil-plan-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+/* With an itinerary on the map, the other places step back so the chosen
+   stops and their route stand out. They stay clickable. */
+.mil-citymap[data-plan]:not([data-both]) .mil-pin:not([data-plan="true"], [data-focus="true"]) {
+  opacity: 0.35;
+}
+
+/* Both itineraries at once: the visitor's own stops are white with a dark ring
+   and a dotted route, the assistant's are dark with a solid one. */
+.mil-citymap[data-both] .mil-pin:not([data-plan="true"], [data-added="true"], [data-focus="true"]) {
+  opacity: 0.35;
+}
+
+.mil-citymap[data-both] .mil-pin[data-added="true"]:not([data-plan="true"]) {
+  background: #fff;
+  color: var(--foreground);
+  box-shadow: 0 0 0 3px var(--foreground), 0 3px 10px rgb(0 0 0 / 0.35);
+}
+
+/* The route between the chosen stops, drawn from the first stop to the last
+   once the pins are down. pathLength is set to 1 so the dash is the whole line. */
+.mil-route-plan {
+  stroke: var(--foreground);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+/* From the end of one day to the start of the next. */
+.mil-route-link {
+  stroke-dasharray: 2 9;
+  opacity: 0.6;
+}
+
+.mil-route-plan[data-draw] {
+  stroke-dashoffset: 1;
+  animation: mil-draw 900ms ease-out forwards;
+  animation-delay: var(--route-delay, 600ms);
+}
+
+@keyframes mil-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
 .mil-pin[data-drop] {
   animation: mil-drop 380ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards;
   animation-delay: calc(min(var(--i), 12) * 40ms);
@@ -297,6 +375,23 @@
   from {
     opacity: 0;
     transform: translateY(-16px) scale(0.8);
+  }
+}
+
+/* While the assistant is choosing places, pins light up and shrink in a
+   random order. The map sets data-pulse on a few pins at a time. */
+.mil-pin[data-pulse] {
+  animation: mil-choose 700ms ease-in-out;
+}
+
+@keyframes mil-choose {
+  30% {
+    transform: scale(1.7);
+    box-shadow: 0 0 0 3px #fff, 0 0 0 7px var(--foreground), 0 6px 16px rgb(0 0 0 / 0.4);
+  }
+  65% {
+    transform: scale(0.5);
+    opacity: 0.6;
   }
 }
 
@@ -456,6 +551,16 @@
 
   .mil-pin[data-focus="true"]::after {
     animation: none;
+  }
+
+  .mil-pin[data-plan-in] {
+    animation-duration: 180ms;
+    animation-delay: 0ms;
+  }
+
+  .mil-route-plan[data-draw] {
+    animation: none;
+    stroke-dashoffset: 0;
   }
 
   .mil-sticker .mil-face,

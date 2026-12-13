@@ -29,6 +29,11 @@ export function MessageItem({ message, onViewOnMap, onShowGuide, onViewItinerary
 
   const fromUser = message.role === "user";
 
+  // A reply that began and then gave way to a tool call has nothing to show.
+  const empty =
+    !fromUser && !message.streaming && !message.text.trim() && !message.plan && !message.places?.length && !message.guides?.length;
+  if (empty) return null;
+
   return (
     <div
       className={cn(

@@ -8,15 +8,15 @@ import {
   useConversationMode,
   useConversationStatus,
 } from "@elevenlabs/react";
-import { Minus } from "lucide-react";
+import { Minus, Pin, PinOff } from "lucide-react";
 import { ChatBubble } from "@/components/agent/chat-bubble";
 import { Composer } from "@/components/agent/composer";
-import {
-  type ChatMessage,
-  chatReducer,
-} from "@/components/agent/chat-state";
+import { type ChatMessage, chatReducer } from "@/components/agent/chat-state";
 import { Messages } from "@/components/agent/messages";
+import { SuggestionChips } from "@/components/agent/suggestion-chips";
+import { suggestionsFor } from "@/components/agent/suggestions";
 import { Button } from "@/components/ui/button";
+import type { Stop } from "@/components/milano/giro";
 import { buildPlan } from "@/components/milano/plan";
 import { tripPreferences, type TripPreferences } from "@/components/milano/preferences";
 import { searchGuides, searchPlaces } from "@/components/milano/search";
@@ -47,6 +47,17 @@ type AgentChatProps = {
   onShowGuide: (guideId: string) => void;
   /** Lifts the bubble clear of a bar along the bottom of the page. */
   raised?: boolean;
+  /** The chat panel opened or went back to the bubble. */
+  onOpenChange?: (open: boolean) => void;
+  /** The assistant is choosing places for an itinerary, or has stopped. */
+  onChoosing?: (choosing: boolean) => void;
+  /** The itinerary the assistant chose, day by day, for the map. */
+  /** `approved`: the visitor already chose this itinerary, so it is saved as theirs. */
+  onPlan?: (days: Stop[][], approved?: boolean) => void;
+  /** A message to send as soon as the chat appears, e.g. from the onboarding button. */
+  startWith?: string;
+  /** The message in `startWith` has been sent, so it can be forgotten. */
+  onStarted?: () => void;
 };
 
 /**
@@ -54,21 +65,34 @@ type AgentChatProps = {
  * corner that opens the conversation over the right side. Cards in the chat
  * can minimize it again and point at the map.
  */
-export function AgentChat({ onViewOnMap, onShowGuide, raised = false }: AgentChatProps) {
+export function AgentChat({
+  onViewOnMap,
+  onShowGuide,
+  raised = false,
+  onChoosing,
+  onPlan,
+  onOpenChange,
+  startWith,
+  onStarted,
+}: AgentChatProps) {
   const [messages, dispatch] = useReducer(chatReducer, EMPTY_MESSAGES);
   const [thinking, setThinking] = useState(false);
-  /** False while the panel is minimized to the chat bubble, which is how it starts. */
-  const [open, setOpen] = useState(false);
+  /** False while the panel is minimized to the chat bubble, which is how it starts, unless a message is waiting to be sent. */
+  const [open, setOpen] = useState(Boolean(startWith));
+  /** The visitor already chose the AI itinerary, so the chat shows it being made instead of the default welcome. */
+  const [launched] = useState(Boolean(startWith));
+  /** A pinned chat stays open: nothing minimizes it, not even View on map. */
+  const [pinned, setPinned] = useState(false);
+  function minimize() {
+    if (!pinned) setOpen(false);
+  }
   const thinkingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typed = useRef({ text: "", sentAt: 0 });
   const typedCount = useRef(0);
   /** The reply whose parts are arriving, for parts that carry no id. */
   const openReply = useRef<string | null>(null);
 
-  useEffect(
-    () => () => clearTimeout(thinkingTimer.current ?? undefined),
-    [],
-  );
+  useEffect(() => () => clearTimeout(thinkingTimer.current ?? undefined), []);
 
   function showThinking() {
     clearTimeout(thinkingTimer.current ?? undefined);
@@ -180,6 +204,12 @@ export function AgentChat({ onViewOnMap, onShowGuide, raised = false }: AgentCha
     [],
   );
 
+  const planRef = useRef(onPlan);
+  /** The itinerary asked for up front, from onboarding, is already the visitor's decision. */
+  const approveFirstPlan = useRef(Boolean(startWith));
+  useEffect(() => {
+    planRef.current = onPlan;
+  });
   /**
    * What the visitor saved in onboarding that helps plan: interests, days,
    * pace. Read here, on the visitor's own device, and never sent to the
@@ -196,12 +226,18 @@ export function AgentChat({ onViewOnMap, onShowGuide, raised = false }: AgentCha
    * say comes from their saved interests.
    */
   const createItineraryTool = useCallback(
-    async (parameters: { interests?: string; days?: number; pace?: string; local?: string }) => {
+    async (parameters: {
+      interests?: string;
+      days?: number;
+      pace?: string;
+      local?: string;
+    }) => {
       const saved = await getSavedPreferences();
       const plan = buildPlan(
         {
           interests: parameters?.interests,
-          days: typeof parameters?.days === "number" ? parameters.days : undefined,
+          days:
+            typeof parameters?.days === "number" ? parameters.days : undefined,
           pace: parameters?.pace,
           local: parameters?.local,
         },
@@ -213,17 +249,41 @@ export function AgentChat({ onViewOnMap, onShowGuide, raised = false }: AgentCha
           note: "No itinerary could be built from the places on the map. Say so and ask what the visitor likes.",
         });
       }
-      dispatch({ type: "show-plan", id: `plan-${Date.now()}`, plan, at: Date.now() });
-      const asked = typeof parameters?.days === "number" ? Math.min(Math.max(Math.round(parameters.days), 1), 4) : null;
+      dispatch({
+        type: "show-plan",
+        id: `plan-${Date.now()}`,
+        plan,
+        at: Date.now(),
+      });
+      // The map draws the same itinerary, stop by stop, joined by a line.
+      const approved = approveFirstPlan.current;
+      approveFirstPlan.current = false;
+      planRef.current?.(
+        plan.days.map((day) => day.stops.map(({ stop }) => stop)),
+        approved,
+      );
+      const asked =
+        typeof parameters?.days === "number"
+          ? Math.min(Math.max(Math.round(parameters.days), 1), 4)
+          : null;
       return JSON.stringify({
         days: plan.days.length,
         stops: plan.stops.length,
+        travelBetweenStops: {
+          km: Math.round(plan.travel.km * 10) / 10,
+          minutes: plan.travel.minutes,
+        },
         basedOn: plan.basedOn,
         basedOnSavedInterests: plan.fromProfile,
         matchedWhatWasAsked: plan.matched,
+        savedAsTheirItinerary: approved,
         note:
-          "The itinerary is on the visitor's screen as a card with an Add to my itinerary button; it is not saved until they press it. Do not read every stop out; say what the plan is built around and what the day looks like, and invite changes." +
-          (plan.matched ? "" : " Nothing on the map matched exactly, so say these are highlights and ask what they would like instead.") +
+          (approved
+            ? "The visitor asked for this itinerary themselves, so it is already saved as their itinerary and shown on their screen: a line saying which interests it follows, then a card for each place in order. Do not mention any Add or Replace buttons. Do not repeat the interests or list the places. Reply with one short sentence saying it is saved and they can see it on the map, and invite changes such as fewer stops, another guide or another theme."
+            : "The itinerary is already on the visitor's screen: a line saying which interests and preferences it follows, then a card for each place in order, with two buttons: Add to my itinerary, which keeps what they saved, and Replace my itinerary, which replaces it. Nothing changes until they press one. Do not repeat the interests or list the places. Reply with one short sentence that invites changes, such as fewer stops, another guide or another theme.") +
+          (plan.matched
+            ? ""
+            : " Nothing on the map matched exactly, so say these are highlights and ask what they would like instead.") +
           (asked !== null && plan.days.length < asked
             ? ` The map only had enough matching places for ${plan.days.length} day${plan.days.length === 1 ? "" : "s"}; say so.`
             : ""),
@@ -243,13 +303,22 @@ export function AgentChat({ onViewOnMap, onShowGuide, raised = false }: AgentCha
     [getSavedPreferences],
   );
 
+  // The map moves its own panel aside while the chat is open.
+  useEffect(() => {
+    onOpenChange?.(open);
+    return () => onOpenChange?.(false);
+  }, [open, onOpenChange]);
+
   function viewOnMap(placeId: string) {
-    setOpen(false);
+    // On a wide screen the chat sits beside the map, whose view already leaves
+    // room for it, so it stays open. On a phone it covers the map, so it steps aside.
+    if (!window.matchMedia("(min-width: 768px)").matches) minimize();
     onViewOnMap(placeId);
   }
 
   function showGuide(guideId: string) {
-    setOpen(false);
+    // The map's guide panel moves to the left of the chat on a wide screen.
+    if (!window.matchMedia("(min-width: 768px)").matches) minimize();
     onShowGuide(guideId);
   }
 
@@ -332,21 +401,31 @@ export function AgentChat({ onViewOnMap, onShowGuide, raised = false }: AgentCha
         <AgentChatPanel
           messages={messages}
           thinking={thinking}
-          onMinimize={() => setOpen(false)}
+          onMinimize={minimize}
+          pinned={pinned}
+          onTogglePin={() => setPinned((current) => !current)}
           onViewOnMap={viewOnMap}
           onShowGuide={showGuide}
-          onViewItinerary={() => setOpen(false)}
+          onViewItinerary={minimize}
+          startWith={startWith}
+          onStarted={onStarted}
           preferences={getSavedPreferences}
-          onUserMessage={(text) => {
+          launching={launched && messages.length === 0}
+          onChoosing={onChoosing}
+          onUserMessage={(text, hidden) => {
             typed.current = { text, sentAt: Date.now() };
             typedCount.current += 1;
-            dispatch({
-              type: "message",
-              id: `typed-${typedCount.current}`,
-              role: "user",
-              text,
-              at: Date.now(),
-            });
+            // A message the visitor did not type, like the onboarding button's
+            // request, is sent but not shown as theirs.
+            if (!hidden) {
+              dispatch({
+                type: "message",
+                id: `typed-${typedCount.current}`,
+                role: "user",
+                text,
+                at: Date.now(),
+              });
+            }
             showThinking();
           }}
         />
@@ -356,27 +435,47 @@ export function AgentChat({ onViewOnMap, onShowGuide, raised = false }: AgentCha
   );
 }
 
+/** A typed request that the assistant will answer with an itinerary. */
+const ASKS_FOR_PLAN = /itinerar|\bplan\b|\btrip\b|\broute\b|day out/i;
+
 type AgentChatPanelProps = {
   messages: ChatMessage[];
   thinking: boolean;
   /** Hides the panel and shows the floating chat bubble. */
   onMinimize: () => void;
+  /** The chat is pinned open, so it cannot be minimized until it is unpinned. */
+  pinned: boolean;
+  onTogglePin: () => void;
   onViewOnMap: (placeId: string) => void;
   onShowGuide: (guideId: string) => void;
   /** The visitor is going to the itinerary page. */
   onViewItinerary: () => void;
+  /** A message to send once, as soon as the panel is up. */
+  startWith?: string;
+  onStarted?: () => void;
+  /** An itinerary is being made for a visitor who asked for it up front. */
+  launching: boolean;
+  /** Tells the map whether the assistant is choosing places, so it can show it. */
+  onChoosing?: (choosing: boolean) => void;
   /** Their saved planning details, to suggest an itinerary from them. */
   preferences: () => Promise<TripPreferences | null>;
-  onUserMessage: (text: string) => void;
+  /** `hidden` messages go to the agent without appearing as the visitor's. */
+  onUserMessage: (text: string, hidden?: boolean) => void;
 };
 
 function AgentChatPanel({
   messages,
   thinking,
   onMinimize,
+  pinned,
+  onTogglePin,
   onViewOnMap,
   onShowGuide,
   onViewItinerary,
+  startWith,
+  onStarted,
+  launching,
+  onChoosing,
   preferences,
   onUserMessage,
 }: AgentChatPanelProps) {
@@ -385,8 +484,12 @@ function AgentChatPanel({
   const [error, setError] = useState<string | null>(null);
   /** What the live conversation is: chat, voice, or none yet. */
   const [sessionKind, setSessionKind] = useState<AgentSessionMode | null>(null);
+  /** Whether the visitor saved interests, which the itinerary suggestion words differently. */
+  const [hasSavedInterests, setHasSavedInterests] = useState(false);
   /** A typed message waiting for its chat connection to finish. */
   const pending = useRef<string | null>(null);
+  /** The waiting message is not the visitor's own, so it is not shown or put back in the draft. */
+  const pendingHidden = useRef(false);
 
   const { status, message: statusMessage } = useConversationStatus();
   const { isSpeaking } = useConversationMode();
@@ -394,9 +497,31 @@ function AgentChatPanel({
   const { startSession, endSession, sendUserMessage, sendUserActivity } =
     useConversationControls();
 
+  useEffect(() => {
+    let live = true;
+    preferences().then((saved) => {
+      if (live) setHasSavedInterests(saved !== null);
+    });
+    return () => {
+      live = false;
+    };
+  }, [preferences]);
+
   const isConnected = status === "connected";
   const isBusy = starting || status === "connecting";
   const problem = error ?? (status === "error" ? statusMessage : null);
+
+  // The assistant is choosing places from the moment an itinerary is asked
+  // for until the itinerary arrives, so the map can show it working.
+  const lastMessage = messages[messages.length - 1];
+  const choosing =
+    !problem &&
+    (launching ||
+      (thinking && isConnected && lastMessage?.role === "user" && ASKS_FOR_PLAN.test(lastMessage.text)));
+  useEffect(() => {
+    onChoosing?.(choosing);
+    return () => onChoosing?.(false);
+  }, [choosing, onChoosing]);
 
   // The conversation only starts with the first message or the microphone, so
   // before that the panel is ready rather than disconnected.
@@ -430,15 +555,20 @@ function AgentChatPanel({
     if (status !== "connected" || !pending.current) return;
     const text = pending.current;
     pending.current = null;
-    onUserMessage(text);
+    onUserMessage(text, pendingHidden.current);
+    pendingHidden.current = false;
     sendUserMessage(text);
   }, [status, onUserMessage, sendUserMessage]);
 
   // A message that never made it onto a connection goes back in the draft.
   useEffect(() => {
-    if ((status === "error" || status === "disconnected") && pending.current) {
-      setDraft(pending.current);
+    if (!pending.current) return;
+    // The connection can pass through "disconnected" on its way up, so a
+    // message that is not the visitor's own waits for a real failure.
+    if (status === "error" || (status === "disconnected" && !pendingHidden.current)) {
+      if (!pendingHidden.current) setDraft(pending.current);
       pending.current = null;
+      pendingHidden.current = false;
     }
   }, [status]);
 
@@ -470,8 +600,9 @@ function AgentChatPanel({
       startSession({ signedUrl: session.signedUrl, textOnly: true });
     } catch (caught) {
       if (pending.current) {
-        setDraft(pending.current);
+        if (!pendingHidden.current) setDraft(pending.current);
         pending.current = null;
+        pendingHidden.current = false;
       }
       setError(
         caught instanceof Error
@@ -486,7 +617,9 @@ function AgentChatPanel({
   /** Asks for the microphone up front, so a declined prompt fails cleanly. */
   async function requestMicrophone() {
     if (!navigator.mediaDevices) {
-      throw new Error("Voice mode needs a secure page: use https or localhost.");
+      throw new Error(
+        "Voice mode needs a secure page: use https or localhost.",
+      );
     }
     const stream = await navigator.mediaDevices
       .getUserMedia({ audio: true })
@@ -528,7 +661,8 @@ function AgentChatPanel({
       setSessionKind("voice");
       endSession();
       const session = await fetchSession("voice");
-      startSession({ conversationToken: session.conversationToken });    } catch (caught) {
+      startSession({ conversationToken: session.conversationToken });
+    } catch (caught) {
       setError(
         caught instanceof Error
           ? caught.message
@@ -556,19 +690,31 @@ function AgentChatPanel({
     if (isConnected && sessionKind === "voice") sendUserActivity();
   }
 
-  function handleSend(text: string) {
+  function handleSend(text: string, hidden = false) {
     if (isBusy) return;
     if (isConnected) {
-      onUserMessage(text);
+      onUserMessage(text, hidden);
       sendUserMessage(text);
-      setDraft("");
+      if (!hidden) setDraft("");
       return;
     }
     // Chat is the default: the first message connects, then goes out.
     pending.current = text;
-    setDraft("");
+    pendingHidden.current = hidden;
+    if (!hidden) setDraft("");
     void startChatSession();
   }
+
+  // A message handed over by another page (the onboarding button) goes out
+  // once, as if the visitor had typed it.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!startWith || started.current) return;
+    started.current = true;
+    onStarted?.();
+    handleSend(startWith, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, [startWith]);
 
   function handleCancel() {
     if (pending.current) {
@@ -595,7 +741,10 @@ function AgentChatPanel({
     >
       <header className="flex items-center justify-between gap-4 border-b border-border px-4 py-3">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <span className={cn("size-2 rounded-full", statusColor)} aria-hidden="true" />
+          <span
+            className={cn("size-2 rounded-full", statusColor)}
+            aria-hidden="true"
+          />
           <p>{statusLabel}</p>
         </div>
         <div className="flex items-center gap-2">
@@ -607,8 +756,20 @@ function AgentChatPanel({
           <Button
             variant="outline"
             size="icon"
+            aria-label={pinned ? "Unpin chat" : "Pin chat open"}
+            aria-pressed={pinned}
+            title={pinned ? "Unpin chat" : "Pin chat open"}
+            onClick={onTogglePin}
+            className={pinned ? "bg-foreground text-background hover:bg-foreground/85 hover:text-background" : undefined}
+          >
+            {pinned ? <PinOff /> : <Pin />}
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
             aria-label="Minimize chat"
-            title="Minimize chat"
+            title={pinned ? "Unpin the chat to minimize it" : "Minimize chat"}
+            disabled={pinned}
             onClick={onMinimize}
           >
             <Minus />
@@ -628,6 +789,7 @@ function AgentChatPanel({
       <Messages
         messages={messages}
         thinking={thinking && isConnected}
+        launching={launching && !problem}
         hint="Ask about guides and places in Milano, or use the microphone to talk."
         onViewOnMap={onViewOnMap}
         onShowGuide={onShowGuide}
@@ -635,6 +797,14 @@ function AgentChatPanel({
         preferences={preferences}
         onSuggest={handleSend}
       />
+
+      {launching && !problem ? null : (
+        <SuggestionChips
+          suggestions={suggestionsFor({ hasSavedInterests })}
+          disabled={isBusy}
+          onPick={handleSend}
+        />
+      )}
 
       <Composer
         value={draft}
