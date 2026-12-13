@@ -6,6 +6,24 @@
 
 import type { GuideHit, PlaceHit } from "@/components/milano/search";
 
+/** One thing said during a call. */
+export type CallTurn = { role: "user" | "agent"; text: string; at: number };
+
+/** A finished voice call, written into the chat as a passage. */
+export type CallRecord = {
+  startedAt: number;
+  endedAt: number;
+  turns: CallTurn[];
+  /** What came of the call on the map: places looked at, itineraries made or changed. */
+  findings: string[];
+  /** Who ended it. */
+  endedBy: "user" | "agent" | "dropped";
+  /** ElevenLabs' summary of the call, once it is written. */
+  summary: string | null;
+  /** The summary is still being written. */
+  summaryPending: boolean;
+};
+
 export type ChatMessage = {
   id: string;
   role: "user" | "agent" | "notice";
@@ -18,6 +36,8 @@ export type ChatMessage = {
   places?: PlaceHit[];
   /** Generative UI: guide cards rendered from a client tool call. */
   guides?: GuideHit[];
+  /** A voice call that has ended: its findings and transcript. */
+  call?: CallRecord;
 };
 
 export type ChatAction =
@@ -29,7 +49,9 @@ export type ChatAction =
   | { type: "reply-final"; id?: string; fallbackId: string; text: string; at: number }
   | { type: "reply-correction"; original: string; corrected: string }
   | { type: "show-places"; id: string; places: PlaceHit[]; at: number }
-  | { type: "show-guides"; id: string; guides: GuideHit[]; at: number };
+  | { type: "show-guides"; id: string; guides: GuideHit[]; at: number }
+  | { type: "call"; id: string; call: CallRecord; at: number }
+  | { type: "call-summary"; id: string; summary: string | null };
 
 type ReplyPatch = Partial<Pick<ChatMessage, "text" | "streaming">>;
 
@@ -184,6 +206,17 @@ export function chatReducer(
         },
       ];
     }
+    case "call":
+      return [
+        ...finishOpenReplies(messages),
+        { id: action.id, role: "agent", text: "", streaming: false, at: action.at, call: action.call },
+      ];
+    case "call-summary":
+      return messages.map((message) =>
+        message.id === action.id && message.call
+          ? { ...message, call: { ...message.call, summary: action.summary, summaryPending: false } }
+          : message,
+      );
     case "reply-correction": {
       const index = findCorrectedReply(messages, action.original);
       if (index === -1) return messages;

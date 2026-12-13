@@ -8,17 +8,8 @@ import {
   useEffect,
   useRef,
 } from "react";
-import { ArrowUp, Mic, MicOff } from "lucide-react";
+import { ArrowUp, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
-
-export type ComposerMic = {
-  /** Tooltip and accessible name. */
-  label: string;
-  /** idle shows the mic; live shows the waveform; muted shows the muted mic. */
-  state: "idle" | "live" | "muted";
-  disabled: boolean;
-  onPress: () => void;
-};
 
 type ComposerProps = {
   value: string;
@@ -26,7 +17,8 @@ type ComposerProps = {
   disabled: boolean;
   onChange: (value: string) => void;
   onSend: (text: string) => void;
-  mic?: ComposerMic;
+  /** Starts a voice call. The button for it takes the place of Send while nothing is typed. */
+  onCall?: () => void;
 };
 
 export function Composer({
@@ -34,7 +26,7 @@ export function Composer({
   disabled,
   onChange,
   onSend,
-  mic,
+  onCall,
 }: ComposerProps) {
   const text = value.trim();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -107,52 +99,32 @@ export function Composer({
           className="max-h-48 w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-sm leading-[1.65] outline-none placeholder:text-muted-foreground"
         />
         <div className="flex items-center justify-end gap-2 px-2.5 pb-2.5 pt-1">
-          {mic && (
+          {text || !onCall ? (
             <Button
-              variant={mic.state === "live" ? "default" : "outline"}
+              type="submit"
+              size="icon"
               className="size-9 shrink-0 rounded-full"
-              aria-label={mic.label}
-              aria-pressed={mic.state === "muted"}
-              title={mic.label}
-              disabled={mic.disabled}
-              onClick={mic.onPress}
-              type="button"
+              disabled={disabled || !text}
+              aria-label="Send message"
             >
-              {mic.state === "live" ? (
-                <Waveform />
-              ) : mic.state === "muted" ? (
-                <MicOff />
-              ) : (
-                <Mic />
-              )}
+              <ArrowUp />
+            </Button>
+          ) : (
+            // Nothing typed: the same place offers a call instead.
+            <Button
+              type="button"
+              size="icon"
+              className="size-9 shrink-0 rounded-full"
+              disabled={disabled}
+              aria-label="Call India"
+              title="Call India"
+              onClick={onCall}
+            >
+              <Phone />
             </Button>
           )}
-          <Button
-            type="submit"
-            size="icon"
-            className="size-9 shrink-0 rounded-full"
-            disabled={disabled || !text}
-            aria-label="Send message"
-          >
-            <ArrowUp />
-          </Button>
         </div>
       </div>
     </form>
-  );
-}
-
-/** Five bouncing bars: the voice conversation is live. */
-function Waveform() {
-  return (
-    <span aria-hidden="true" className="flex h-4 items-center gap-[3px]">
-      {[0, 1, 2, 3, 4].map((bar) => (
-        <span
-          key={bar}
-          className="voice-eq-bar h-4 w-[3px] rounded-full bg-current"
-          style={{ animationDelay: `${bar * 140}ms` }}
-        />
-      ))}
-    </span>
   );
 }

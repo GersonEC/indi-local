@@ -11,7 +11,8 @@ import {
 import { Minus, Pin, PinOff } from "lucide-react";
 import { ChatBubble } from "@/components/agent/chat-bubble";
 import { Composer } from "@/components/agent/composer";
-import { type ChatMessage, chatReducer } from "@/components/agent/chat-state";
+import { CallView } from "@/components/agent/call-view";
+import { type CallRecord, type CallTurn, type ChatMessage, chatReducer } from "@/components/agent/chat-state";
 import { Messages } from "@/components/agent/messages";
 import { SuggestionChips } from "@/components/agent/suggestion-chips";
 import { suggestionsFor } from "@/components/agent/suggestions";
@@ -65,6 +66,19 @@ type AgentChatProps = {
   /** The message in `startWith` has been sent, so it can be forgotten. */
   onStarted?: () => void;
 };
+
+/** What the chat keeps while a call is going. */
+type ActiveCall = {
+  /** Null until the call connects: a call nobody picked up is not written down. */
+  connectedAt: number | null;
+  conversationId: string | null;
+  /** Disconnects still to come from the chat the call took over from, which are not the call ending. */
+  ignore: number;
+  turns: CallTurn[];
+  findings: string[];
+};
+
+const CALL_SUMMARY_ENDPOINT = "/api/elevenlabs/summary";
 
 /**
  * A tool that fails tells the agent so, in words it can pass on, instead of
@@ -141,6 +155,12 @@ export function AgentChat({
 }: AgentChatProps) {
   const [messages, dispatch] = useReducer(chatReducer, EMPTY_MESSAGES);
   const [thinking, setThinking] = useState(false);
+  /** A voice call is going: from the moment it is dialled until it ends. */
+  const [inCall, setInCall] = useState(false);
+  /** The latest thing each side said on the call, for the call screen. */
+  const [captions, setCaptions] = useState({ user: "", agent: "" });
+  /** The call in progress. What is said on it goes here, and into the chat when it ends. */
+  const callRef = useRef<ActiveCall | null>(null);
   /**
    * False while the panel is minimized to the chat bubble, which is how it
    * starts. A message waiting to be sent goes out from the hidden panel: the
@@ -223,6 +243,9 @@ export function AgentChat({
         places,
         at: Date.now(),
       });
+      callRef.current?.findings.push(
+        `${parameters?.query?.trim() ? `Places for “${parameters.query.trim()}”` : "Places"}: ${places.map((place) => place.name).join(", ")}.`,
+      );
       return JSON.stringify({
         count: places.length,
         note: "Cards for these places are on the visitor's screen with a View on map button. Do not read every detail out; say which fit and why.",
@@ -263,6 +286,7 @@ export function AgentChat({
         guides,
         at: Date.now(),
       });
+      callRef.current?.findings.push(`Guides: ${guides.map((guide) => guide.name).join(", ")}.`);
       return JSON.stringify({
         count: guides.length,
         note: "A bubble for each of these guides is on the visitor's screen; they click one to see its details. Do not read every detail out; say who stands out and why.",
@@ -331,7 +355,11 @@ export function AgentChat({
   /** Puts an itinerary on the map, and steps the chat aside so the visitor can see it. */
   const presentPlan = useCallback(
     (plan: Plan, approved: boolean, notice: string) => {
-      dispatch({ type: "message", id: `plan-${Date.now()}`, role: "notice", text: notice, at: Date.now() });
+      // On a call the call's findings say it; the chat is not written to until it ends.
+      if (!callRef.current) dispatch({ type: "message", id: `plan-${Date.now()}`, role: "notice", text: notice, at: Date.now() });
+      callRef.current?.findings.push(
+        `${notice.replace(/\.$/, "")}${approved ? "" : ", not saved yet"}.`.replace(/^./, (letter) => letter.toUpperCase()),
+      );
       // The itinerary lives on the map, in its panel and the bar along the bottom,
       // so the chat steps aside to leave them in view.
       if (!pinnedRef.current) setOpen(false);
@@ -504,6 +532,44 @@ export function AgentChat({
     return () => onOpenChange?.(false);
   }, [open, onOpenChange]);
 
+  /**
+   * The call is over: write it into the chat as a passage with its findings
+   * and transcript, then fetch ElevenLabs' written summary to put at its head.
+   */
+  function endCall(endedBy: CallRecord["endedBy"]) {
+    const call = callRef.current;
+    callRef.current = null;
+    setInCall(false);
+    setCaptions({ user: "", agent: "" });
+    // A call that never connected has nothing to write down.
+    if (!call || call.connectedAt === null) return;
+    const id = `call-${call.connectedAt}`;
+    const conversationId = call.conversationId;
+    dispatch({
+      type: "call",
+      id,
+      at: Date.now(),
+      call: {
+        startedAt: call.connectedAt,
+        endedAt: Date.now(),
+        turns: call.turns,
+        findings: call.findings,
+        endedBy,
+        summary: null,
+        summaryPending: Boolean(conversationId) && call.turns.length > 0,
+      },
+    });
+    if (!conversationId || call.turns.length === 0) return;
+    void fetch(CALL_SUMMARY_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversationId }),
+    })
+      .then((response) => (response.ok ? (response.json() as Promise<{ summary: string | null }>) : { summary: null }))
+      .catch(() => ({ summary: null }))
+      .then(({ summary }) => dispatch({ type: "call-summary", id, summary }));
+  }
+
   function viewOnMap(placeId: string) {
     // On a wide screen the chat sits beside the map, whose view already leaves
     // room for it, so it stays open. On a phone it covers the map, so it steps aside.
@@ -526,7 +592,24 @@ export function AgentChat({
         get_my_itinerary: (parameters: Record<string, never>) => safely("get_my_itinerary", getMyItineraryTool)(parameters),
         edit_itinerary: (parameters: Parameters<typeof editItineraryTool>[0]) => safely("edit_itinerary", editItineraryTool)(parameters),
       }}
+      onConnect={({ conversationId }) => {
+        const call = callRef.current;
+        if (!call) return;
+        call.connectedAt = Date.now();
+        call.conversationId = conversationId;
+      }}
       onMessage={({ message, role, event_id, response_id }) => {
+        // On a call, what is said is kept for the passage written when it ends.
+        const call = callRef.current;
+        if (call) {
+          const text = message.trim();
+          if (text) {
+            call.turns.push({ role: role === "agent" ? "agent" : "user", text, at: Date.now() });
+            setCaptions((current) => (role === "agent" ? { ...current, agent: text } : { user: text, agent: "" }));
+          }
+          if (role === "agent") hideThinking();
+          return;
+        }
         if (role === "agent") {
           dispatch({
             type: "reply-final",
@@ -553,6 +636,8 @@ export function AgentChat({
         showThinking();
       }}
       onAgentChatResponsePart={({ type, text, response_id, event_id }) => {
+        // On a call the words go into the call's own transcript instead.
+        if (callRef.current) return;
         // Parts arrive as start, deltas, then stop, so the reply a part belongs
         // to is still the open one when it carries no id.
         const id = response_id ?? openReply.current ?? `agent-${event_id}`;
@@ -579,6 +664,15 @@ export function AgentChat({
       }}
       onDisconnect={(details) => {
         hideThinking();
+        const call = callRef.current;
+        if (call) {
+          if (call.ignore > 0) {
+            call.ignore -= 1;
+            return;
+          }
+          endCall(details.reason === "user" ? "user" : details.reason === "agent" ? "agent" : "dropped");
+          return;
+        }
         if (details.reason === "user") {
           addNotice("Conversation ended.");
         } else if (details.reason === "agent") {
@@ -609,6 +703,16 @@ export function AgentChat({
           launching={launching && messages.length === 0}
           working={launching}
           away={away}
+          captions={captions}
+          onCallStart={(replacingChat) => {
+            callRef.current = { connectedAt: null, conversationId: null, ignore: replacingChat ? 1 : 0, turns: [], findings: [] };
+            setCaptions({ user: "", agent: "" });
+            setInCall(true);
+          }}
+          onCallFailed={() => {
+            callRef.current = null;
+            setInCall(false);
+          }}
           onLaunch={() => {
             // A fresh request from onboarding is the visitor's own decision again.
             approveFirstPlan.current = true;
@@ -633,7 +737,7 @@ export function AgentChat({
           }}
         />
       </div>
-      {!open && <ChatBubble onOpen={() => setOpen(true)} />}
+      {!open && <ChatBubble onOpen={() => setOpen(true)} inCall={inCall} />}
     </ConversationProvider>
   );
 }
@@ -663,6 +767,12 @@ type AgentChatPanelProps = {
   working: boolean;
   /** The chat is hidden because the visitor is on another page. */
   away: boolean;
+  /** The latest thing each side said on the call. */
+  captions: { user: string; agent: string };
+  /** A call is being dialled. `replacingChat`: a chat connection is being closed for it. */
+  onCallStart: (replacingChat: boolean) => void;
+  /** The call could not be started. */
+  onCallFailed: () => void;
   /** A request from another page has been taken up. */
   onLaunch: () => void;
   /** Tells the map whether the assistant is choosing places, so it can show it. */
@@ -686,6 +796,9 @@ function AgentChatPanel({
   launching,
   working,
   away,
+  captions,
+  onCallStart,
+  onCallFailed,
   onLaunch,
   onChoosing,
   preferences,
@@ -743,9 +856,11 @@ function AgentChatPanel({
       : !isConnected
         ? isBusy
           ? "Connecting"
-          : sessionKind
-            ? "Not connected"
-            : "Ready. Send a message to start"
+          : sessionKind === "voice"
+            ? "Ready. Send a message or call India"
+            : sessionKind
+              ? "Not connected"
+              : "Ready. Send a message to start"
         : sessionKind === "voice"
           ? isMuted
             ? "Microphone muted"
@@ -847,12 +962,14 @@ function AgentChatPanel({
   async function startVoiceSession() {
     setError(null);
     setStarting(true);
+    onCallStart(false);
     try {
       setSessionKind("voice");
       await requestMicrophone();
       const session = await fetchSession("voice");
       startSession({ conversationToken: session.conversationToken });
     } catch (caught) {
+      onCallFailed();
       setError(
         caught instanceof Error
           ? caught.message
@@ -870,11 +987,13 @@ function AgentChatPanel({
     try {
       // Ask for the microphone first, so a decline leaves the chat untouched.
       await requestMicrophone();
+      onCallStart(true);
       setSessionKind("voice");
       endSession();
       const session = await fetchSession("voice");
       startSession({ conversationToken: session.conversationToken });
     } catch (caught) {
+      onCallFailed();
       setError(
         caught instanceof Error
           ? caught.message
@@ -885,16 +1004,23 @@ function AgentChatPanel({
     }
   }
 
-  function handleMicPress() {
-    if (isBusy) return;
-    if (isConnected && sessionKind === "voice") {
-      setMuted(!isMuted);
-    } else if (isConnected) {
-      void switchToVoice();
-    } else {
-      void startVoiceSession();
-    }
+  /** The call button: dials, or takes a typed chat over onto a call. */
+  function handleCallPress() {
+    if (isBusy || callPhase) return;
+    if (isConnected) void switchToVoice();
+    else void startVoiceSession();
   }
+
+  /** Hangs up, or cancels a call nobody has picked up yet. */
+  function handleEndCall() {
+    if (!isConnected) onCallFailed();
+    endSession();
+  }
+
+  // A call whose connection fails has not ended: it never began.
+  useEffect(() => {
+    if (status === "error" && sessionKind === "voice") onCallFailed();
+  }, [status, sessionKind, onCallFailed]);
 
   function handleDraftChange(value: string) {
     setDraft(value);
@@ -946,15 +1072,9 @@ function AgentChatPanel({
     endSession();
   }
 
-  // What the mic button should show: the waveform from the click until the
-  // voice conversation stops, the muted mic while muted, the plain mic else.
-  const voiceConnected = sessionKind === "voice" && isConnected;
-  const micState: "idle" | "live" | "muted" =
-    voiceConnected && isMuted
-      ? "muted"
-      : voiceConnected || (sessionKind === "voice" && isBusy)
-        ? "live"
-        : "idle";
+  // Where the call is: ringing until India picks up, then connected.
+  const callPhase: "calling" | "connected" | null =
+    sessionKind !== "voice" ? null : isConnected ? "connected" : isBusy ? "calling" : null;
 
   return (
     <section
@@ -1008,43 +1128,46 @@ function AgentChatPanel({
         </p>
       )}
 
-      <Messages
-        messages={messages}
-        thinking={thinking && isConnected}
-        launching={launching && !problem}
-        hint="Ask about guides and places in Milano, or use the microphone to talk."
-        onViewOnMap={onViewOnMap}
-        onShowGuide={onShowGuide}
-        preferences={preferences}
-        onSuggest={handleSend}
-      />
-
-      {launching && !problem ? null : (
-        <SuggestionChips
-          suggestions={suggestionsFor({ hasSavedInterests })}
-          disabled={isBusy}
-          onPick={handleSend}
+      {callPhase ? (
+        <CallView
+          key={callPhase}
+          phase={callPhase}
+          speaking={isSpeaking}
+          muted={isMuted}
+          captions={captions}
+          onToggleMute={() => setMuted(!isMuted)}
+          onEnd={handleEndCall}
         />
-      )}
+      ) : (
+        <>
+          <Messages
+            messages={messages}
+            thinking={thinking && isConnected}
+            launching={launching && !problem}
+            hint="Ask about guides and places in Milano, or call India to talk."
+            onViewOnMap={onViewOnMap}
+            onShowGuide={onShowGuide}
+            preferences={preferences}
+            onSuggest={handleSend}
+          />
 
-      <Composer
-        value={draft}
-        disabled={isBusy}
-        onChange={handleDraftChange}
-        onSend={handleSend}
-        mic={{
-          label: voiceConnected
-            ? isMuted
-              ? "Unmute microphone"
-              : "Mute microphone"
-            : isConnected
-              ? "Switch to voice"
-              : "Start voice conversation",
-          state: micState,
-          disabled: isBusy,
-          onPress: handleMicPress,
-        }}
-      />
+          {launching && !problem ? null : (
+            <SuggestionChips
+              suggestions={suggestionsFor({ hasSavedInterests })}
+              disabled={isBusy}
+              onPick={handleSend}
+            />
+          )}
+
+          <Composer
+            value={draft}
+            disabled={isBusy}
+            onChange={handleDraftChange}
+            onSend={handleSend}
+            onCall={handleCallPress}
+          />
+        </>
+      )}
     </section>
   );
 }

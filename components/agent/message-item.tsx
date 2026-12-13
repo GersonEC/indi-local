@@ -3,6 +3,7 @@
 import { Sparkles } from "lucide-react";
 import { Streamdown } from "streamdown";
 import type { ChatMessage } from "@/components/agent/chat-state";
+import { CallSummary } from "@/components/agent/call-summary";
 import { GuideList } from "@/components/agent/guide-list";
 import { PlaceCard } from "@/components/agent/place-card";
 import { cn } from "@/lib/utils";
@@ -29,7 +30,12 @@ export function MessageItem({ message, onViewOnMap, onShowGuide }: MessageItemPr
 
   // A reply that began and then gave way to a tool call has nothing to show.
   const empty =
-    !fromUser && !message.streaming && !message.text.trim() && !message.places?.length && !message.guides?.length;
+    !fromUser &&
+    !message.streaming &&
+    !message.text.trim() &&
+    !message.places?.length &&
+    !message.guides?.length &&
+    !message.call;
   if (empty) return null;
 
   return (
@@ -60,7 +66,9 @@ export function MessageItem({ message, onViewOnMap, onShowGuide }: MessageItemPr
             </div>
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            {message.guides && message.guides.length > 0 ? (
+            {message.call ? (
+              <CallSummary call={message.call} />
+            ) : message.guides && message.guides.length > 0 ? (
               <GuideList guides={message.guides} onShowGuide={onShowGuide} />
             ) : message.places && message.places.length > 0 ? (
               <div className="flex min-w-0 flex-col gap-2">

@@ -40,3 +40,23 @@ export async function createAgentSession(
   });
   return { signedUrl };
 }
+
+/**
+ * The written summary ElevenLabs makes of a finished conversation, or null
+ * when it is not ready in time or the conversation is not this agent's. The
+ * summary takes a few seconds to appear after the call ends, so this waits
+ * for it.
+ */
+export async function getCallSummary(conversationId: string): Promise<string | null> {
+  const agentId = getAgentId();
+  const client = new ElevenLabsClient();
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const conversation = await client.conversationalAi.conversations.get(conversationId);
+    if (conversation.agentId !== agentId) return null;
+    if (conversation.status === "failed") return null;
+    const summary = conversation.analysis?.transcriptSummary?.trim();
+    if (conversation.status === "done" && summary) return summary;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  return null;
+}
