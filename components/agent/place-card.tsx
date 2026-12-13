@@ -9,13 +9,15 @@ type PlaceCardProps = {
   place: PlaceHit;
   /** Minimizes the chat and brings the place into focus on the map. */
   onViewOnMap: (placeId: string) => void;
+  /** Where the place falls in an itinerary: its number and when in the day. */
+  step?: { number: number; when: string };
 };
 
 /**
  * Generative UI for the assistant's `search_places` tool: one place from the
  * /milano map, with the local who recommends it and a way to find it on the map.
  */
-export function PlaceCard({ place, onViewOnMap }: PlaceCardProps) {
+export function PlaceCard({ place, onViewOnMap, step }: PlaceCardProps) {
   const local = localOf(place.localId);
 
   return (
@@ -40,6 +42,14 @@ export function PlaceCard({ place, onViewOnMap }: PlaceCardProps) {
           </span>
         )}
         <div className="min-w-0 flex-1">
+          {step ? (
+            <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+              <span className="grid size-5 place-items-center rounded-full bg-foreground text-[11px] text-background tabular-nums">
+                {step.number}
+              </span>
+              {step.when}
+            </p>
+          ) : null}
           <span
             className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
             style={{ background: local.tint, color: local.ink }}

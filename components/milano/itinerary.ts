@@ -27,7 +27,7 @@ function crowKm(a: Stop, b: Stop) {
   return 2 * 6371 * Math.asin(Math.sqrt(h));
 }
 
-function legBetween(a: Stop, b: Stop): Leg {
+export function legBetween(a: Stop, b: Stop): Leg {
   const km = crowKm(a, b) * DETOUR;
   const minutes = Math.max(5, Math.round(((km / WALK_KMH) * 60) / 5) * 5);
   return { km, minutes, walk: km <= WALK_LIMIT_KM };

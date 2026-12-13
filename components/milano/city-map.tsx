@@ -8,7 +8,13 @@ import { localOf, type Stop } from "./giro";
 
 type Leaflet = typeof import("leaflet");
 
-export type Pin = { stop: Stop; added: boolean; number: number | null };
+export type Pin = {
+  stop: Stop;
+  added: boolean;
+  /** A stop of the assistant's itinerary, not yet added by the visitor. */
+  planned?: boolean;
+  number: number | null;
+};
 
 export type MapPadding = { topLeft: PointTuple; bottomRight: PointTuple };
 
@@ -58,6 +64,9 @@ function popupFor(pin: Pin, onToggle: () => void) {
 export function CityMap({
   pins,
   route,
+  plan,
+  both = false,
+  choosing = false,
   onToggle,
   fitKey,
   fit,
@@ -68,6 +77,12 @@ export function CityMap({
 }: {
   pins: Pin[];
   route: Stop[];
+  /** The assistant's itinerary, day by day, drawn as a line through the stops of each day. */
+  plan?: Stop[][] | null;
+  /** The visitor's own itinerary is drawn too, so it is styled apart from the assistant's. */
+  both?: boolean;
+  /** The assistant is choosing places: pins light up and shrink in a random order. */
+  choosing?: boolean;
   onToggle: (stop: Stop) => void;
   /** The map refits to the pins only when this changes, not on every add or remove. */
   fitKey: string;
@@ -147,6 +162,37 @@ export function CityMap({
       ).addTo(group);
     }
 
+    // The days are joined too: a lighter line from the last stop of one day
+    // to the first of the next, so the whole itinerary reads as one route.
+    const days = (plan ?? []).filter((day) => day.length > 0);
+    for (let d = 1; d < days.length; d++) {
+      const from = days[d - 1][days[d - 1].length - 1];
+      const to = days[d][0];
+      L.polyline(
+        [
+          [from.lat, from.lng],
+          [to.lat, to.lng],
+        ],
+        { className: "mil-route-plan mil-route-link", weight: 3, lineCap: "round", interactive: false },
+      ).addTo(group);
+    }
+    for (const day of days) {
+      if (day.length < 2) continue;
+      const line = L.polyline(
+        day.map((s) => [s.lat, s.lng] as PointTuple),
+        { className: "mil-route-plan", weight: 4, lineCap: "round", lineJoin: "round", interactive: false },
+      ).addTo(group);
+      const path = line.getElement() as SVGElement | undefined;
+      if (path) {
+        path.setAttribute("pathLength", "1");
+        // Draw after the pins have dropped, and only the first time.
+        if (fresh) {
+          path.setAttribute("data-draw", "");
+          path.style.setProperty("--route-delay", `${day.length * 160 + 300}ms`);
+        }
+      }
+    }
+
     pins.forEach((pin, i) => {
       const local = localOf(pin.stop.localId);
       const icon = L.divIcon({
@@ -154,13 +200,13 @@ export function CityMap({
         iconSize: [44, 44],
         iconAnchor: [22, 22],
         popupAnchor: [0, -14],
-        html: `<span class="mil-pin" ${fresh ? "data-drop" : ""} data-added="${pin.added}" data-focus="${pin.stop.id === focusId}" style="--pin-bg:${local.tint};--pin-ink:${local.ink};--i:${i}">${pin.number ?? ""}</span>`,
+        html: `<span class="mil-pin" ${fresh && !pin.planned ? "data-drop" : ""} data-added="${pin.added}" ${pin.planned ? `data-plan="true" ${fresh ? "data-plan-in" : ""}` : ""} data-focus="${pin.stop.id === focusId}" style="--pin-bg:${local.tint};--pin-ink:${local.ink};--i:${i};--n:${(pin.number ?? 1) - 1}">${pin.number ?? ""}</span>`,
       });
       const marker = L.marker([pin.stop.lat, pin.stop.lng], {
         icon,
         title: pin.stop.name,
         riseOnHover: true,
-        zIndexOffset: pin.stop.id === focusId ? 2000 : pin.added ? 1000 : 0,
+        zIndexOffset: pin.stop.id === focusId ? 2000 : pin.planned ? 1500 : pin.added ? 1000 : 0,
       })
         .bindPopup(
           () =>
@@ -192,7 +238,7 @@ export function CityMap({
         m.setView(MILANO, 13, { animate });
       }
     }
-  }, [L, pins, route, fitKey, fit, focusId]);
+  }, [L, pins, route, plan, fitKey, fit, focusId]);
 
   // Flies to the focused place once its pin is on the map, then opens its
   // popup. The pins and the route are left as they are.
@@ -217,5 +263,33 @@ export function CityMap({
     // The token is the trigger: the same place can be asked for again.
   }, [L, focusId, focus?.token]);
 
-  return <div ref={el} role="region" aria-label="Mappa di Milano" className={cn("mil-citymap isolate bg-muted", className)} />;
+  // While the assistant is choosing, a few random pins light up and shrink
+  // every beat. Each beat looks the markers up again, since a redraw replaces them.
+  useEffect(() => {
+    if (!choosing || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timers = new Set<number>();
+    const pinned = markers.current;
+    const beat = window.setInterval(() => {
+      const all = [...pinned.values()];
+      for (let n = 0; n < 2 && all.length > 0; n++) {
+        const pin = all[Math.floor(Math.random() * all.length)].getElement()?.querySelector<HTMLElement>(".mil-pin");
+        if (!pin) continue;
+        // The drop-in animation would come back when the pulse ends.
+        pin.removeAttribute("data-drop");
+        pin.dataset.pulse = "";
+        const clear = window.setTimeout(() => {
+          delete pin.dataset.pulse;
+          timers.delete(clear);
+        }, 720);
+        timers.add(clear);
+      }
+    }, 170);
+    return () => {
+      window.clearInterval(beat);
+      timers.forEach((timer) => window.clearTimeout(timer));
+      for (const marker of pinned.values()) delete marker.getElement()?.querySelector<HTMLElement>(".mil-pin")?.dataset.pulse;
+    };
+  }, [choosing]);
+
+  return <div ref={el} role="region" aria-label="Mappa di Milano" data-plan={plan && plan.length > 0 ? "" : undefined} data-both={both ? "" : undefined} className={cn("mil-citymap isolate bg-muted", className)} />;
 }

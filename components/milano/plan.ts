@@ -1,4 +1,5 @@
 import type { Stop } from "./giro";
+import { legBetween } from "./itinerary";
 import { interestKeywords, interestLabels, type TripPreferences } from "./preferences";
 import { placeTokens, rankPlaces, type PlaceHit } from "./search";
 
@@ -17,15 +18,24 @@ export type PlanStop = {
   slot: Slot;
 };
 
-export type PlanDay = { day: number; stops: PlanStop[] };
+/** How far and how long it takes to get between a day's stops, not counting the time spent at them. */
+export type Travel = { km: number; minutes: number };
+
+export type PlanDay = { day: number; stops: PlanStop[]; travel: Travel };
 
 export type Plan = {
   days: PlanDay[];
+  /** The days added up. The trip back to the start each morning is not counted. */
+  travel: Travel;
   stops: PlanStop[];
   /** What the plan is built on, for the card and for the agent to say. */
   basedOn: string[];
   /** True when the interests came from the visitor's saved profile. */
   fromProfile: boolean;
+  /** How full the days are, as asked or as saved. */
+  pace: "relaxed" | "balanced" | "intense";
+  /** How many days were wanted. The plan has fewer when the map has too few matches. */
+  daysWanted: number;
   /** False when nothing on the map matched what was asked, and the plan is general highlights instead. */
   matched: boolean;
 };
@@ -87,6 +97,53 @@ function nearestFirst(places: PlaceHit[]): PlaceHit[] {
   return route;
 }
 
+/** What it costs, in degrees of walking (about 3 km), to visit a later part of the day before an earlier one. */
+const OUT_OF_ORDER = 0.03;
+
+/**
+ * Orders one day: morning places before evening ones where that is cheap, but
+ * never at the price of crossing the city back and forth. A day has at most
+ * five stops, so every order can be tried.
+ */
+function orderDay(places: PlaceHit[]): PlaceHit[] {
+  let best = places;
+  let bestCost = Infinity;
+  const visit = (rest: PlaceHit[], order: PlaceHit[]) => {
+    if (rest.length === 0) {
+      let cost = 0;
+      for (let i = 1; i < order.length; i++) cost += distance(order[i - 1], order[i]);
+      for (let i = 0; i < order.length; i++) {
+        for (let j = i + 1; j < order.length; j++) {
+          if (SLOT_ORDER[slotOf(order[i])] > SLOT_ORDER[slotOf(order[j])]) cost += OUT_OF_ORDER;
+        }
+      }
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = order;
+      }
+      return;
+    }
+    rest.forEach((place, i) => visit([...rest.slice(0, i), ...rest.slice(i + 1)], [...order, place]));
+  };
+  visit(places, []);
+  return best;
+}
+
+/** Short hops are walked; longer ones take public transport, about 20 km/h with ten minutes of waiting. */
+const TRANSIT_KMH = 20;
+const TRANSIT_WAIT_MIN = 10;
+
+export function travelOf(stops: Stop[]): Travel {
+  let km = 0;
+  let minutes = 0;
+  for (let i = 1; i < stops.length; i++) {
+    const leg = legBetween(stops[i - 1], stops[i]);
+    km += leg.km;
+    minutes += leg.walk ? leg.minutes : Math.round((TRANSIT_WAIT_MIN + (leg.km / TRANSIT_KMH) * 60) / 5) * 5;
+  }
+  return { km, minutes };
+}
+
 function asStop(place: PlaceHit): Stop {
   return { id: place.id, name: place.name, tagline: place.tagline, lat: place.lat, lng: place.lng, localId: place.localId };
 }
@@ -106,7 +163,8 @@ export function buildPlan(request: PlanRequest, saved: TripPreferences | null): 
   const tokens = useProfile ? placeTokens(interestKeywords(saved.interests)) : asked;
 
   const days = clampDays(request.days) ?? clampDays(saved?.days) ?? 1;
-  const perDay = STOPS_PER_DAY[paceOf(request.pace) ?? saved?.pace ?? "balanced"];
+  const pace = paceOf(request.pace) ?? saved?.pace ?? "balanced";
+  const perDay = STOPS_PER_DAY[pace];
   const wanted = Math.min(days * perDay, MAX_STOPS);
 
   let ranked = rankPlaces(tokens, request.local);
@@ -132,12 +190,9 @@ export function buildPlan(request: PlanRequest, saved: TripPreferences | null): 
   for (let i = 0; i < dayCount; i++) {
     const chunk = route.slice(i * perDay, (i + 1) * perDay);
     if (chunk.length === 0) continue;
-    // A day reads morning to evening; the walking order breaks ties.
-    const stops = chunk
-      .map((place, order) => ({ place, order, slot: slotOf(place) }))
-      .sort((a, b) => SLOT_ORDER[a.slot] - SLOT_ORDER[b.slot] || a.order - b.order)
-      .map(({ place, slot }): PlanStop => ({ place, stop: asStop(place), slot }));
-    planDays.push({ day: planDays.length + 1, stops });
+    // A day reads morning to evening where the walk allows it.
+    const stops = orderDay(chunk).map((place): PlanStop => ({ place, stop: asStop(place), slot: slotOf(place) }));
+    planDays.push({ day: planDays.length + 1, stops, travel: travelOf(stops.map((entry) => entry.stop)) });
   }
 
   const basedOn = !matched
@@ -147,5 +202,6 @@ export function buildPlan(request: PlanRequest, saved: TripPreferences | null): 
       : request.interests?.trim()
         ? [request.interests.trim()]
         : [];
-  return { days: planDays, stops: planDays.flatMap((day) => day.stops), basedOn, fromProfile: useProfile && matched, matched };
+  const travel = planDays.reduce((sum, day) => ({ km: sum.km + day.travel.km, minutes: sum.minutes + day.travel.minutes }), { km: 0, minutes: 0 });
+  return { days: planDays, travel, stops: planDays.flatMap((day) => day.stops), basedOn, fromProfile: useProfile && matched, pace, daysWanted: days, matched };
 }

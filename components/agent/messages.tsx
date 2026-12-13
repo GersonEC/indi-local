@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils";
 type MessagesProps = {
   messages: ChatMessage[];
   thinking: boolean;
+  /** An itinerary is being made for a visitor who asked for it up front: no welcome, just progress. */
+  launching: boolean;
   hint: string;
   onViewOnMap: (placeId: string) => void;
   onShowGuide: (guideId: string) => void;
@@ -23,7 +25,7 @@ type MessagesProps = {
   onSuggest: (text: string) => void;
 };
 
-export function Messages({ messages, thinking, hint, onViewOnMap, onShowGuide, onViewItinerary, preferences, onSuggest }: MessagesProps) {
+export function Messages({ messages, thinking, launching, hint, onViewOnMap, onShowGuide, onViewItinerary, preferences, onSuggest }: MessagesProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const isAtBottomRef = useRef(true);
   const [isAtBottom, setIsAtBottom] = useState(true);
@@ -55,7 +57,7 @@ export function Messages({ messages, thinking, hint, onViewOnMap, onShowGuide, o
 
   return (
     <div className="relative min-h-0 flex-1 bg-background">
-      {messages.length === 0 && !thinking && (
+      {messages.length === 0 && !thinking && !launching && (
         <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-5 px-3">
           <Greeting hint={hint} />
           <ItinerarySuggestion preferences={preferences} onSuggest={onSuggest} />
@@ -70,7 +72,7 @@ export function Messages({ messages, thinking, hint, onViewOnMap, onShowGuide, o
           {messages.map((message) => (
             <MessageItem key={message.id} message={message} onViewOnMap={onViewOnMap} onShowGuide={onShowGuide} onViewItinerary={onViewItinerary} />
           ))}
-          {thinking && (
+          {(thinking || launching) && (
             <div className="flex items-start gap-3">
               <div className="flex h-[21px] shrink-0 items-center">
                 <div className="flex size-7 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground ring-1 ring-border/50">
@@ -78,7 +80,7 @@ export function Messages({ messages, thinking, hint, onViewOnMap, onShowGuide, o
                 </div>
               </div>
               <span className="voice-shimmer text-[13px] leading-[1.65] font-medium">
-                Thinking…
+                {launching ? "Choosing places based on your interests…" : "Thinking…"}
               </span>
             </div>
           )}
