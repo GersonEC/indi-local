@@ -19,13 +19,12 @@ type MessagesProps = {
   hint: string;
   onViewOnMap: (placeId: string) => void;
   onShowGuide: (guideId: string) => void;
-  onViewItinerary: () => void;
   preferences: () => Promise<TripPreferences | null>;
   /** Sends a message to the agent as the visitor. */
   onSuggest: (text: string) => void;
 };
 
-export function Messages({ messages, thinking, launching, hint, onViewOnMap, onShowGuide, onViewItinerary, preferences, onSuggest }: MessagesProps) {
+export function Messages({ messages, thinking, launching, hint, onViewOnMap, onShowGuide, preferences, onSuggest }: MessagesProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const isAtBottomRef = useRef(true);
   const [isAtBottom, setIsAtBottom] = useState(true);
@@ -70,7 +69,7 @@ export function Messages({ messages, thinking, launching, hint, onViewOnMap, onS
       >
         <div className="mx-auto flex min-h-full max-w-4xl flex-col gap-5 px-2 py-6 md:gap-7 md:px-4">
           {messages.map((message) => (
-            <MessageItem key={message.id} message={message} onViewOnMap={onViewOnMap} onShowGuide={onShowGuide} onViewItinerary={onViewItinerary} />
+            <MessageItem key={message.id} message={message} onViewOnMap={onViewOnMap} onShowGuide={onShowGuide} />
           ))}
           {(thinking || launching) && (
             <div className="flex items-start gap-3">

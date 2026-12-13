@@ -4,7 +4,6 @@ import { Sparkles } from "lucide-react";
 import { Streamdown } from "streamdown";
 import type { ChatMessage } from "@/components/agent/chat-state";
 import { GuideList } from "@/components/agent/guide-list";
-import { ItineraryCard } from "@/components/agent/itinerary-card";
 import { PlaceCard } from "@/components/agent/place-card";
 import { cn } from "@/lib/utils";
 
@@ -14,10 +13,9 @@ type MessageItemProps = {
   message: ChatMessage;
   onViewOnMap: (placeId: string) => void;
   onShowGuide: (guideId: string) => void;
-  onViewItinerary: () => void;
 };
 
-export function MessageItem({ message, onViewOnMap, onShowGuide, onViewItinerary }: MessageItemProps) {
+export function MessageItem({ message, onViewOnMap, onShowGuide }: MessageItemProps) {
   if (message.role === "notice") {
     return (
       <div className="w-full text-center text-muted-foreground text-xs">
@@ -31,7 +29,7 @@ export function MessageItem({ message, onViewOnMap, onShowGuide, onViewItinerary
 
   // A reply that began and then gave way to a tool call has nothing to show.
   const empty =
-    !fromUser && !message.streaming && !message.text.trim() && !message.plan && !message.places?.length && !message.guides?.length;
+    !fromUser && !message.streaming && !message.text.trim() && !message.places?.length && !message.guides?.length;
   if (empty) return null;
 
   return (
@@ -62,9 +60,7 @@ export function MessageItem({ message, onViewOnMap, onShowGuide, onViewItinerary
             </div>
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            {message.plan ? (
-              <ItineraryCard plan={message.plan} onViewOnMap={onViewOnMap} onViewItinerary={onViewItinerary} />
-            ) : message.guides && message.guides.length > 0 ? (
+            {message.guides && message.guides.length > 0 ? (
               <GuideList guides={message.guides} onShowGuide={onShowGuide} />
             ) : message.places && message.places.length > 0 ? (
               <div className="flex min-w-0 flex-col gap-2">

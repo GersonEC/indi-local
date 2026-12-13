@@ -80,12 +80,20 @@ export function AgentChat({
 }: AgentChatProps) {
   const [messages, dispatch] = useReducer(chatReducer, EMPTY_MESSAGES);
   const [thinking, setThinking] = useState(false);
-  /** False while the panel is minimized to the chat bubble, which is how it starts, unless a message is waiting to be sent. */
-  const [open, setOpen] = useState(Boolean(startWith));
+  /**
+   * False while the panel is minimized to the chat bubble, which is how it
+   * starts. A message waiting to be sent goes out from the hidden panel: the
+   * itinerary it asks for lands on the map.
+   */
+  const [open, setOpen] = useState(false);
   /** The visitor already chose the AI itinerary, so the chat shows it being made instead of the default welcome. */
   const [launched] = useState(Boolean(startWith));
   /** A pinned chat stays open: nothing minimizes it, not even View on map. */
   const [pinned, setPinned] = useState(false);
+  const pinnedRef = useRef(pinned);
+  useEffect(() => {
+    pinnedRef.current = pinned;
+  });
   function minimize() {
     if (!pinned) setOpen(false);
   }
@@ -255,13 +263,18 @@ export function AgentChat({
           note: "No itinerary could be built from the places on the map. Say so and ask what the visitor likes.",
         });
       }
+      const stops = `${plan.stops.length} ${plan.stops.length === 1 ? "stop" : "stops"}`;
+      const days = plan.days.length > 1 ? `${plan.days.length} days, ` : "";
       dispatch({
-        type: "show-plan",
+        type: "message",
         id: `plan-${Date.now()}`,
-        plan,
+        role: "notice",
+        text: `Your itinerary is on the map: ${days}${stops}.`,
         at: Date.now(),
       });
-      // The map draws the same itinerary, stop by stop, joined by a line.
+      // The itinerary lives on the map, in its panel and the bar along the bottom,
+      // so the chat steps aside to leave them in view.
+      if (!pinnedRef.current) setOpen(false);
       const approved = approveFirstPlan.current;
       approveFirstPlan.current = false;
       planRef.current?.(
@@ -285,8 +298,8 @@ export function AgentChat({
         savedAsTheirItinerary: approved,
         note:
           (approved
-            ? "The visitor asked for this itinerary themselves, so it is already saved as their itinerary and shown on their screen: a line saying which interests it follows, then a card for each place in order. Do not mention any Add or Replace buttons. Do not repeat the interests or list the places. Reply with one short sentence saying it is saved and they can see it on the map, and invite changes such as fewer stops, another guide or another theme."
-            : "The itinerary is already on the visitor's screen: a line saying which interests and preferences it follows, then a card for each place in order, with two buttons: Add to my itinerary, which keeps what they saved, and Replace my itinerary, which replaces it. Nothing changes until they press one. Do not repeat the interests or list the places. Reply with one short sentence that invites changes, such as fewer stops, another guide or another theme.") +
+            ? "The visitor asked for this itinerary themselves, so it is already saved as their itinerary. The chat has closed so they can see it on the map, with the stops listed day by day in a panel beside it. Do not mention any buttons. Do not repeat the interests or list the places. Reply with one short sentence saying it is saved and on the map, and invite changes such as fewer stops, another guide or another theme."
+            : "The chat has closed so the visitor can see the itinerary on the map, with the stops listed day by day in a panel beside it. The bar along the bottom of the map lets them keep it: Approva itinerario when they have nothing saved yet, otherwise Aggiungi, which puts these after what they saved, or Sostituisci, which replaces it. Nothing changes until they press one. Do not repeat the interests or list the places. Reply with one short sentence that invites changes, such as fewer stops, another guide or another theme.") +
           (plan.matched
             ? ""
             : " Nothing on the map matched exactly, so say these are highlights and ask what they would like instead.") +
@@ -412,7 +425,6 @@ export function AgentChat({
           onTogglePin={() => setPinned((current) => !current)}
           onViewOnMap={viewOnMap}
           onShowGuide={showGuide}
-          onViewItinerary={minimize}
           startWith={startWith}
           onStarted={onStarted}
           preferences={getSavedPreferences}
@@ -454,8 +466,6 @@ type AgentChatPanelProps = {
   onTogglePin: () => void;
   onViewOnMap: (placeId: string) => void;
   onShowGuide: (guideId: string) => void;
-  /** The visitor is going to the itinerary page. */
-  onViewItinerary: () => void;
   /** A message to send once, as soon as the panel is up. */
   startWith?: string;
   onStarted?: () => void;
@@ -477,7 +487,6 @@ function AgentChatPanel({
   onTogglePin,
   onViewOnMap,
   onShowGuide,
-  onViewItinerary,
   startWith,
   onStarted,
   launching,
@@ -799,7 +808,6 @@ function AgentChatPanel({
         hint="Ask about guides and places in Milano, or use the microphone to talk."
         onViewOnMap={onViewOnMap}
         onShowGuide={onShowGuide}
-        onViewItinerary={onViewItinerary}
         preferences={preferences}
         onSuggest={handleSend}
       />

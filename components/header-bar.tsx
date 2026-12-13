@@ -17,7 +17,7 @@ export function HeaderBar({ overMap }: { overMap: boolean }) {
     <header
       className={cn(
         "z-30 shrink-0 print:hidden",
-        overMap ? "pointer-events-none fixed inset-x-0 top-0" : "sticky top-0 border-b border-border",
+        overMap ? "pointer-events-none fixed inset-x-0 top-0" : "sticky top-0 border-b border-border bg-background",
       )}
     >
       <div className={cn("flex items-center", overMap ? "p-3 md:p-4" : "h-16 px-4 sm:h-20 sm:px-6")}>
