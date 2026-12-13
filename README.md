@@ -35,6 +35,25 @@ A chat bubble is docked in the bottom right corner of the map, next to the itine
 
 It needs `ELEVENLABS_API_KEY` in `.env`. The agent, its prompt and its tools live on ElevenLabs. `agents.json`, `agent_configs/` and `tool_configs/` are the CLI's local copies. The tools in `tool_configs/` (`search-places.json`, `search-guides.json`, `create-itinerary.json`) are created on the agent, and its prompt names them. Change one of these and push it with the ElevenLabs CLI, or the agent will not know.
 
+## Configuration and deploying
+
+The only secret is `ELEVENLABS_API_KEY`. It powers the assistant and is read on the server only: `lib/elevenlabs-server.ts` and `app/api/elevenlabs/session/route.ts` use it to mint a short-lived token (voice) or signed URL (text), and the browser connects with that. The key never reaches the browser.
+
+**Locally.** Copy `.env.example` to `.env` and set the key. `.env*` is gitignored. Restart `pnpm dev` after changing it.
+
+**When you launch.**
+
+1. Set `ELEVENLABS_API_KEY` as an environment variable in your host's settings (on Vercel: Project Settings, Environment Variables). Do not commit `.env`.
+2. Never give it a `NEXT_PUBLIC_` prefix. Those variables are shipped to the browser.
+3. Redeploy, so the new value is picked up.
+
+**Before you go live.**
+
+- Anyone who opens the site can start a conversation, and ElevenLabs bills per conversation. Rate-limit the session route, or require a login, before sharing the link widely.
+- Restrict the key's scope in the ElevenLabs dashboard, and rotate it if it leaks.
+- Saved answers are a sqlite file (`data/indi.sqlite`, see below). That works on a server or VPS, but not on serverless hosts such as Vercel, where the filesystem does not persist. Use a hosted database there.
+- The agent, its prompt and its tools live on ElevenLabs, not in the deploy. Changing `agent_configs/` or `tool_configs/` here changes nothing live until you push it to ElevenLabs.
+
 ## Saved answers
 
 Answers and the current step are one row in `data/indi.sqlite`. The file appears on the first save. `data/` is gitignored. **Azzera i dati**, at the bottom of onboarding, deletes the row.
