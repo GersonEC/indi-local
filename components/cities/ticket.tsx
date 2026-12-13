@@ -36,7 +36,7 @@ export function Ticket({ city, featured = false }: { city: City; featured?: bool
               city.live ? "bg-[oklch(0.88_0.15_122)] text-[oklch(0.3_0.07_125)]" : "bg-white/90 text-[oklch(0.25_0.024_77)]",
             )}
           >
-            {city.live ? "Aperta ora" : "In arrivo"}
+            {city.badge ?? (city.live ? "Aperta ora" : "In arrivo")}
           </span>
         </div>
       </div>

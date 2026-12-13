@@ -16,6 +16,8 @@ export type City = {
   /** GeoNames id, the key world search results are matched on. */
   geoname: number;
   region: string;
+  /** Replaces "Aperta ora" / "In arrivo" on the ticket. */
+  badge?: string;
 };
 
 export const cities: City[] = [

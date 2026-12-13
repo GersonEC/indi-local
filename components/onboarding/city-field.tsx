@@ -4,7 +4,7 @@ import { useState, type KeyboardEvent, type RefObject } from "react";
 import { Search, X } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { OPEN_PLACES, SOON_PLACES, useCitySearch, type Place, type SearchStatus } from "./city-search";
+import { PLACE_GROUPS, useCitySearch, type Place, type SearchStatus } from "./city-search";
 
 type Group = { label?: string; items: Place[] };
 
@@ -49,12 +49,7 @@ export function CityField({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const search = useCitySearch(query);
-  const groups: Group[] = query.trim()
-    ? [{ items: search.results }]
-    : [
-        { label: "Aperta ora", items: OPEN_PLACES },
-        { label: "In arrivo", items: SOON_PLACES },
-      ];
+  const groups: Group[] = query.trim() ? [{ items: search.results }] : PLACE_GROUPS;
   const flat = groups.flatMap((group) => group.items);
 
   function show() {
@@ -101,7 +96,7 @@ export function CityField({
   return (
     <div className="relative z-10">
       <Label htmlFor={id} className="mb-2">
-        Città
+        Città o paese
       </Label>
       <div className="relative">
         <Search

@@ -1,4 +1,6 @@
-import { cities } from "@/components/cities/cities";
+import { destinationById, itineraryHref } from "@/components/destinations/catalog";
+import { planTrip, prefsFromAnswers } from "@/components/destinations/plan";
+import { tripById } from "@/components/destinations/trips";
 
 export const INTERESTS = [
   { value: "food", label: "Cibo e vino" },
@@ -31,10 +33,9 @@ export const ROLES = [
 
 export const CITY = "Milano";
 
-/** The city the traveler picked, when it is one we list. */
+/** The city or destination the traveler picked, when it is one we list. */
 export function tripCity(answers: { city?: string }) {
-  if (!answers.city) return null;
-  return cities.find((city) => city.slug === answers.city) ?? null;
+  return tripById(answers.city);
 }
 
 /** Travel copy. Milano is the fallback from before this question existed. */
@@ -42,11 +43,12 @@ export function tripCityName(answers: { city?: string }) {
   return tripCity(answers)?.name ?? CITY;
 }
 
-/** The open city's map. Closed cities have no map yet. */
+/** Where the questionnaire leads: an open city's map, or a destination's itinerary. Closed cities lead nowhere yet. */
 export function tripMapHref(answers: { city?: string }) {
-  const city = tripCity(answers);
-  if (!city?.live) return null;
-  return `/cities/${city.slug}`;
+  const trip = tripCity(answers);
+  if (!trip?.live) return null;
+  const destination = destinationById(trip.id);
+  return destination ? itineraryHref(destination) : `/cities/${trip.id}`;
 }
 
 export const DAYS = [
@@ -202,9 +204,6 @@ export type Answers = {
   role?: Role;
   /** Slug of the city the traveler is going to. */
   city?: string;
-  undecided: boolean;
-  from: string;
-  to: string;
   days?: Days;
   group?: Group;
   groupSize: number;
@@ -241,9 +240,6 @@ export type SavedProfile = {
 
 export const initialAnswers: Answers = {
   role: "trip",
-  undecided: false,
-  from: "",
-  to: "",
   groupSize: 2,
   interests: [],
   area: "",
@@ -321,11 +317,11 @@ export function stepMeta(step: StepId, answers: Answers) {
     case "city":
       return {
         title: "Dove vai?",
-        lede: "Una città, ovunque nel mondo. Se lì ci sono già i locals di INDI, appena hai finito ti porto sulla mappa.",
+        lede: "Una città o un paese, ovunque nel mondo. Se lì ci sono già i locals di INDI, appena hai finito ti porto sulla mappa o sul tuo itinerario.",
       };
     case "when":
       return {
-        title: "Quando, e per quanti giorni?",
+        title: "Per quanti giorni?",
         lede: "Le date possono aspettare. I giorni no: servono a tenere il ritmo.",
       };
     case "who":
@@ -361,7 +357,9 @@ export function stepMeta(step: StepId, answers: Answers) {
     case "unlock":
       return {
         title: "Il primo tratto è questo.",
-        lede: `Il resto lo trovi sulla mappa, tra i posti scelti da chi vive a ${tripCityName(answers)}.`,
+        lede: destinationById(answers.city)
+          ? `Il resto è nel tuo itinerario per ${tripCityName(answers)}, giorno per giorno.`
+          : `Il resto lo trovi sulla mappa, tra i posti scelti da chi vive a ${tripCityName(answers)}.`,
       };
     case "bridge":
       return {
@@ -440,7 +438,7 @@ export function stepMeta(step: StepId, answers: Answers) {
 
 export const ROW_LABEL: Record<StepId, string> = {
   city: "Città",
-  when: "Quando",
+  when: "Durata",
   who: "Con chi",
   interests: "Voglia",
   pace: "Ritmo",
@@ -487,22 +485,6 @@ function labelOf<T extends string | number>(
   return options.find((option) => option.value === value)?.label;
 }
 
-function parseISODate(iso: string) {
-  const [year, month, day] = iso.split("-").map(Number);
-  return new Date(year, (month ?? 1) - 1, day ?? 1);
-}
-
-function formatRange(from: string, to: string) {
-  const start = parseISODate(from);
-  const end = parseISODate(to);
-  const full = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short" });
-  if (start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()) {
-    const day = new Intl.DateTimeFormat("it-IT", { day: "numeric" });
-    return `${day.format(start)}–${full.format(end)}`;
-  }
-  return `${full.format(start)}–${full.format(end)}`;
-}
-
 export function isEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
@@ -515,13 +497,8 @@ export function answerLabel(step: StepId, answers: Answers): string | null {
   switch (step) {
     case "city":
       return tripCity(answers)?.name ?? null;
-    case "when": {
-      const parts: string[] = [];
-      if (answers.undecided) parts.push("Date da decidere");
-      else if (answers.from && answers.to) parts.push(formatRange(answers.from, answers.to));
-      if (answers.days) parts.push(labelOf(DAYS, answers.days) ?? "");
-      return parts.filter(Boolean).join(", ") || null;
-    }
+    case "when":
+      return answers.days ? (labelOf(DAYS, answers.days) ?? null) : null;
     case "who": {
       if (!answers.group) return null;
       const group = labelOf(GROUPS, answers.group);
@@ -651,6 +628,19 @@ const STOPS: Record<Interest, (city: string) => { title: string; detail: string 
 };
 
 export function tripStops(answers: Answers) {
+  const destination = destinationById(answers.city);
+  if (destination) {
+    const plan = planTrip(destination, prefsFromAnswers(answers));
+    const first = plan.days[0]?.stops[0]?.poi;
+    return [
+      ...(first ? [{ title: first.name, detail: `${first.city}. ${first.description}`, locked: false }] : []),
+      ...plan.days.slice(first ? 1 : 0, 3).map((day) => ({
+        title: `Giorno ${day.day} · ${day.city}`,
+        detail: `${day.stops.length} ${day.stops.length === 1 ? "tappa" : "tappe"}, nel tuo itinerario.`,
+        locked: true,
+      })),
+    ];
+  }
   const name = tripCityName(answers);
   const first = INTERESTS.find((item) => answers.interests.includes(item.value));
   const open = first
@@ -672,12 +662,6 @@ export function validate(step: StepId, answers: Answers): Issue | null {
       if (!tripMapHref(answers)) return { field: "city", message: "Scrivi dove vai: una città, ovunque nel mondo." };
       return null;
     case "when":
-      if (!answers.undecided && (!answers.from || !answers.to)) {
-        return { field: "dates", message: "Aggiungi le date, oppure segna che non le hai ancora." };
-      }
-      if (!answers.undecided && answers.from && answers.to && answers.to < answers.from) {
-        return { field: "dates", message: "La fine è prima dell’inizio." };
-      }
       if (!answers.days) return { field: "days", message: "Quanti giorni, anche solo «4 o più»." };
       return null;
     case "who":

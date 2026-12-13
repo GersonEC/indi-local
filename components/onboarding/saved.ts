@@ -20,8 +20,6 @@ function normalizeAnswers(value: unknown): Answers | null {
     languages: asStringList(raw.languages, initialAnswers.languages),
     availability: asStringList(raw.availability, []) as Answers["availability"],
     groupSize: typeof raw.groupSize === "number" ? raw.groupSize : initialAnswers.groupSize,
-    from: typeof raw.from === "string" ? raw.from : "",
-    to: typeof raw.to === "string" ? raw.to : "",
     area: typeof raw.area === "string" ? raw.area : "",
     secret: typeof raw.secret === "string" ? raw.secret : "",
     socialUrl: typeof raw.socialUrl === "string" ? raw.socialUrl : "",
@@ -30,8 +28,7 @@ function normalizeAnswers(value: unknown): Answers | null {
     contact: typeof raw.contact === "string" ? raw.contact : "",
     channel: raw.channel === "whatsapp" ? "whatsapp" : "email",
     consent: raw.consent === true,
-    undecided: raw.undecided === true,
-    city: tripCity({ city: typeof raw.city === "string" ? raw.city : undefined })?.slug,
+    city: tripCity({ city: typeof raw.city === "string" ? raw.city : undefined })?.id,
   };
 }
 

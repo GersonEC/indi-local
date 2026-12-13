@@ -2,19 +2,21 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { ArrowRight, Check } from "lucide-react";
 import { cn } from "cn";
 import { saveLead } from "@/lib/leads";
-import { Button } from "../ui/button";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const OFFER = "Inserisci la tua mail per 30% di sconto sul tuo prossimo viaggio con un local.";
+const OFFER = "Lascia la mail per il 30% di sconto sul tuo prossimo viaggio con un local";
+const HINT = "";
 
-const SUBMIT =
-  "lp-press lp-primary inline-flex h-12 w-full shrink-0 items-center justify-center rounded-full bg-primary px-5 text-base font-semibold whitespace-nowrap text-primary-foreground select-none disabled:opacity-60 sm:w-auto";
+const CARD = "lp-glass flex w-full min-w-0 flex-col items-start gap-4 rounded-3xl p-5 md:w-[26rem]";
+const PRIMARY =
+  "lp-press lp-primary inline-flex h-12 w-full shrink-0 items-center justify-center gap-2 rounded-full bg-primary pr-4 pl-5 text-base font-semibold whitespace-nowrap text-primary-foreground select-none";
 const GHOST =
-  "lp-press lp-ghost inline-flex h-12 items-center justify-center rounded-full px-5 text-base font-semibold whitespace-nowrap text-white select-none";
+  "lp-press lp-ghost inline-flex h-12 shrink-0 items-center justify-center rounded-full px-5 text-base font-semibold whitespace-nowrap text-white select-none disabled:opacity-60";
 const FIELD =
-  "h-12 w-full min-w-0 rounded-full bg-white px-5 text-base text-foreground shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)] placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:w-auto sm:flex-1";
+  "h-12 w-full min-w-0 rounded-full bg-white/10 px-5 text-base text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.25)] placeholder:text-white/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:w-auto sm:flex-1";
 
 function check(value: string) {
   const email = value.trim();
@@ -84,15 +86,27 @@ export function HeroAsk() {
 
   if (status === "done") {
     return (
-      <div className="flex w-full min-w-0 flex-col items-start gap-3 md:w-[26rem]">
-        <p role="status" className="text-base leading-snug font-semibold text-balance text-white">
-          Lo sconto è tuo.
-        </p>
-        <p className="text-sm leading-relaxed text-pretty text-white/85 [overflow-wrap:anywhere]">
-          Il 30% sul prossimo viaggio con un local resta legato a {saved}.
-        </p>
-        <Link href="/onboarding" className={GHOST}>
+      <div className={cn(CARD, "lp-rise")}>
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"
+          >
+            <Check className="size-[18px]" strokeWidth={2.5} />
+          </span>
+          <div className="flex min-w-0 flex-col gap-1 pt-1">
+            <p role="status" className="text-lg leading-tight font-semibold tracking-[-0.01em] text-balance text-white">
+              Lo sconto è tuo.
+            </p>
+            <p className="text-[15px] leading-snug text-pretty text-white/90">
+              Il 30% sul prossimo viaggio con un local resta legato a{" "}
+              <span className="font-semibold text-white [overflow-wrap:anywhere]">{saved}</span>.
+            </p>
+          </div>
+        </div>
+        <Link href="/onboarding" className={PRIMARY}>
           Pianifica itinerario
+          <ArrowRight aria-hidden="true" className="size-[18px]" />
         </Link>
       </div>
     );
@@ -101,10 +115,19 @@ export function HeroAsk() {
   const busy = status === "submitting";
 
   return (
-    <form noValidate onSubmit={onSubmit} className="flex w-full min-w-0 flex-col items-start gap-3 md:w-[26rem]">
-      <div className="flex w-full min-w-0 flex-col gap-2">
-        <label htmlFor="hero-email" className="text-[13px] font-semibold text-white/85">
-          Email
+    <div className={CARD}>
+      <Link href="/onboarding" className={PRIMARY}>
+        <strong className="text-lg font-semibold">Pianifica itinerario</strong>
+        <ArrowRight aria-hidden="true" className="size-[20px]" />
+      </Link>
+      <div className="flex w-full items-center gap-3 text-[13px] font-semibold text-white/60">
+        <span aria-hidden="true" className="h-px flex-1 bg-white/15" />
+        oppure
+        <span aria-hidden="true" className="h-px flex-1 bg-white/15" />
+      </div>
+      <form noValidate onSubmit={onSubmit} className="flex w-full min-w-0 flex-col gap-2">
+        <label htmlFor="hero-email" className="text-[15px] leading-snug font-semibold text-pretty text-white">
+          {OFFER}
         </label>
         <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row">
           <input
@@ -125,26 +148,23 @@ export function HeroAsk() {
             aria-describedby="hero-email-msg"
             onChange={(event) => onChange(event.target.value)}
             onBlur={onBlur}
-            className={cn(FIELD, shown && "shadow-[inset_0_0_0_2px_oklch(0.55_0.16_25)]")}
+            className={cn(FIELD, shown && "shadow-[inset_0_0_0_2px_oklch(0.72_0.16_25)]")}
           />
-          <Button type="submit" className={SUBMIT} disabled={busy}>
+          <button type="submit" className={GHOST} disabled={busy}>
             <span className="grid">
               <span className={busy ? "invisible col-start-1 row-start-1" : "col-start-1 row-start-1"} aria-hidden={busy || undefined}>
-                Avvisami
+                Submit
               </span>
               <span className={busy ? "col-start-1 row-start-1" : "invisible col-start-1 row-start-1"} aria-hidden={!busy || undefined}>
                 Invio…
               </span>
             </span>
-          </Button>
+          </button>
         </div>
-        <p id="hero-email-msg" className="text-sm leading-snug text-pretty text-white/80">
-          {shown ? <span className="font-semibold text-white">{shown}</span> : OFFER}
+        <p id="hero-email-msg" className="text-sm leading-snug text-pretty text-white/70">
+          {shown ? <span className="font-semibold text-white">{shown}</span> : HINT}
         </p>
-      </div>
-      <Link href="/onboarding" className={GHOST}>
-        Pianifica itinerario
-      </Link>
-    </form>
+      </form>
+    </div>
   );
 }

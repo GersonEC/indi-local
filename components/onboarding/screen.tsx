@@ -1,7 +1,5 @@
 "use client";
 
-import { format, isValid, parse } from "date-fns";
-import { CalendarIcon } from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -13,15 +11,14 @@ import {
   type RefObject,
 } from "react";
 import Link from "next/link";
-import { it } from "react-day-picker/locale";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
+import { destinationById } from "@/components/destinations/catalog";
+import { track } from "@/lib/track";
 import { cn } from "@/lib/utils";
 import {
   AVAILABILITY,
@@ -137,7 +134,7 @@ function StepEnter({ mounted, children }: { mounted: RefObject<boolean>; childre
     const fine = window.matchMedia("(pointer: fine)").matches;
     const field = fine
       ? root.querySelector<HTMLElement>(
-          'input:not([type="hidden"]):not([type="file"]):not([type="date"]):not([data-no-autofocus]), textarea',
+          'input:not([type="hidden"]):not([type="file"]):not([data-no-autofocus]), textarea',
         )
       : null;
     const title = root.querySelector<HTMLElement>("[data-step-title]");
@@ -283,80 +280,6 @@ function FieldError({ message }: { message?: string }) {
   );
 }
 
-function dateFromIso(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
-  const date = parse(value, "yyyy-MM-dd", new Date());
-  return isValid(date) ? date : undefined;
-}
-
-function DateField({
-  id,
-  label,
-  value,
-  disabled,
-  invalid,
-  describedBy,
-  align,
-  fromDate,
-  toDate,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  disabled?: boolean;
-  invalid?: boolean;
-  describedBy?: string;
-  align: "start" | "end";
-  fromDate?: Date;
-  toDate?: Date;
-  onChange: (value: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const selected = dateFromIso(value);
-  const blocked = [
-    ...(fromDate ? [{ before: fromDate }] : []),
-    ...(toDate ? [{ after: toDate }] : []),
-  ];
-
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <Label htmlFor={id}>{label}</Label>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            type="button"
-            id={id}
-            variant="outline"
-            disabled={disabled}
-            aria-invalid={invalid || undefined}
-            aria-describedby={describedBy}
-            className="onb-press h-12 w-full justify-between rounded-full bg-card px-4 text-base font-normal shadow-none hover:bg-card pointer-fine:text-base md:text-base"
-          >
-            {selected ? format(selected, "dd/MM/yyyy") : <span className="text-muted-foreground">dd/mm/yyyy</span>}
-            <CalendarIcon />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-auto p-0" align={align}>
-          <Calendar
-            mode="single"
-            locale={it}
-            captionLayout="dropdown"
-            selected={selected}
-            defaultMonth={selected}
-            disabled={blocked.length ? blocked : undefined}
-            onSelect={(date) => {
-              if (!date) return;
-              onChange(format(date, "yyyy-MM-dd"));
-              setOpen(false);
-            }}
-          />
-        </PopoverContent>
-      </Popover>
-    </div>
-  );
-}
-
 function TextControl({
   id,
   label,
@@ -431,7 +354,11 @@ function Actions({
 
 function OpenCities({ answers, variant = "default" }: { answers: Answers; variant?: "default" | "outline" }) {
   const href = tripMapHref(answers);
-  const label = href ? `Apri la mappa di ${tripCityName(answers)}` : "Scegli la città";
+  const label = !href
+    ? "Scegli la città"
+    : destinationById(answers.city)
+      ? `Vedi il tuo itinerario per ${tripCityName(answers)}`
+      : `Apri la mappa di ${tripCityName(answers)}`;
   return (
     <Button asChild variant={variant} className={variant === "outline" ? secondaryBtn : primaryBtn}>
       <Link href={href ?? "/cities"}>{label}</Link>
@@ -502,6 +429,7 @@ function CityStep({ flow }: { flow: Onboarding }) {
     if (place.live && place.slug) {
       setPending(null);
       flow.update({ city: place.slug });
+      track("destination_chosen", place.slug);
       return;
     }
     setPending(place);
@@ -536,7 +464,8 @@ function CityStep({ flow }: { flow: Onboarding }) {
       {pending ? (
         <div id="city-closed" className="mt-4 rounded-2xl bg-muted px-4 py-3.5 text-sm leading-snug text-pretty">
           <p>
-            {pending.name} non è ancora su INDI. Per continuare, scegli una città aperta come Milano.
+            {pending.name} non è ancora su INDI. Per continuare, scegli una meta aperta: Milano, Giappone, Corea del Sud, Vietnam
+            o Perù.
           </p>
           <Button
             type="button"
@@ -599,57 +528,18 @@ function StepFields({ flow }: { flow: Onboarding }) {
       );
     case "when":
       return (
-        <div className="flex flex-col gap-5">
-          <div id="field-dates">
-            <div className="grid grid-cols-2 gap-3">
-              <DateField
-                id="field-from"
-                label="Dal"
-                align="start"
-                value={answers.from}
-                disabled={answers.undecided}
-                invalid={flow.issue?.field === "dates"}
-                describedBy={flow.issue?.field === "dates" ? "onboarding-error" : undefined}
-                toDate={dateFromIso(answers.to)}
-                onChange={(from) => flow.onEdit({ from, undecided: false })}
-              />
-              <DateField
-                id="field-to"
-                label="Al"
-                align="end"
-                value={answers.to}
-                disabled={answers.undecided}
-                invalid={flow.issue?.field === "dates"}
-                fromDate={dateFromIso(answers.from)}
-                onChange={(to) => flow.onEdit({ to, undecided: false })}
-              />
-            </div>
-            <div className="mt-3 flex min-h-11 items-center gap-3">
-              <Checkbox
-                id="field-undecided"
-                className="size-5"
-                checked={answers.undecided}
-                onCheckedChange={(checked) => flow.onEdit({ undecided: checked === true })}
-              />
-              <Label htmlFor="field-undecided" className="text-base font-normal">
-                Non ho ancora deciso
-              </Label>
-            </div>
-            <FieldError message={messageFor(flow, "dates")} />
-          </div>
-          <ChoiceGroup
-            name="days"
-            field="days"
-            legend="Quanti giorni"
-            options={DAYS.map((day) => ({ value: String(day.value), label: day.label }))}
-            value={answers.days ? String(answers.days) : undefined}
-            invalid={flow.issue?.field === "days"}
-            message={messageFor(flow, "days")}
-            onPick={(value) => flow.onEdit({ days: Number(value) as Answers["days"] })}
-            layout="stack"
+        <ChoiceGroup
+          name="days"
+          field="days"
+          options={DAYS.map((day) => ({ value: String(day.value), label: day.label }))}
+          value={answers.days ? String(answers.days) : undefined}
+          auto
+          invalid={flow.issue?.field === "days"}
+          message={messageFor(flow, "days")}
+          onPick={(value, advance) => flow.update({ days: Number(value) as Answers["days"] }, advance)}
+          layout="stack"
           density="md"
-          />
-        </div>
+        />
       );
     case "who":
       return (

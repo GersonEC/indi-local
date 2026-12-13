@@ -2,34 +2,64 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { cities } from "@/components/cities/cities";
+import { destinations, type Region } from "@/components/destinations/catalog";
 
 export type Place = {
-  /** GeoNames id. */
+  /** GeoNames id for cities; INDI's destinations further away have negative ids. */
   id: number;
   name: string;
   /** Region and country, e.g. "Lombardia, Italia". */
   where: string;
   population: number;
-  /** Set when the place is one of INDI's cities. */
+  /** Set when the place is one of INDI's cities or destinations. */
   slug?: string;
   live: boolean;
   soon: boolean;
+  region?: Region;
+  /** Cities inside a destination: typing "Kyoto" finds Giappone. */
+  aliases?: string[];
 };
 
-const KNOWN: Place[] = cities.map((city) => ({
-  id: city.geoname,
-  name: city.name,
-  where: `${city.region}, Italia`,
-  population: 0,
-  slug: city.slug,
-  live: city.live,
-  soon: !city.live,
-}));
+/** Short enough for one line in the list: "Tokyo, Hakone, Kyoto e altre 3". */
+function citiesLine(names: string[]) {
+  const shown = names.slice(0, 3).join(", ");
+  const rest = names.length - 3;
+  return rest > 0 ? `${shown} e ${rest === 1 ? "un’altra" : `altre ${rest}`}` : shown;
+}
+
+const KNOWN: Place[] = [
+  ...cities.map((city): Place => ({
+    id: city.geoname,
+    name: city.name,
+    where: `${city.region}, Italia`,
+    population: 0,
+    slug: city.slug,
+    live: city.live,
+    soon: !city.live,
+    region: "italia",
+  })),
+  ...destinations.map((destination, i): Place => ({
+    id: -(i + 1),
+    name: destination.name,
+    where: citiesLine(destination.cities),
+    population: 0,
+    slug: destination.id,
+    live: true,
+    soon: false,
+    region: destination.region,
+    aliases: destination.cities,
+  })),
+];
 
 const KNOWN_BY_ID = new Map(KNOWN.map((place) => [place.id, place]));
 
-export const OPEN_PLACES = KNOWN.filter((place) => place.live);
-export const SOON_PLACES = KNOWN.filter((place) => place.soon);
+const KNOWN_BY_COUNTRY = new Map(KNOWN.filter((place) => place.id < 0).map((place) => [fold(place.name), place]));
+
+/** The places INDI lists before anything is typed: open ones first, then the ones coming soon. */
+export const PLACE_GROUPS = [
+  { label: "Aperte ora", items: KNOWN.filter((place) => place.live) },
+  { label: "In arrivo", items: KNOWN.filter((place) => !place.live) },
+].filter((group) => group.items.length);
 
 export function placeForSlug(slug?: string) {
   if (!slug) return null;
@@ -74,6 +104,9 @@ async function lookup(query: string, signal: AbortSignal): Promise<Place[]> {
     .map((raw): Place => {
       const known = KNOWN_BY_ID.get(raw.id);
       if (known) return known;
+      // A town inside one of INDI's destinations leads to the destination.
+      const country = raw.country ? KNOWN_BY_COUNTRY.get(fold(raw.country)) : undefined;
+      if (country) return { ...country, where: `${raw.name} è in ${country.name}` };
       return {
         id: raw.id,
         name: raw.name,
@@ -84,7 +117,7 @@ async function lookup(query: string, signal: AbortSignal): Promise<Place[]> {
       };
     })
     .filter((place) => {
-      const signature = `${place.name}|${place.where}`;
+      const signature = place.id < 0 ? String(place.id) : `${place.name}|${place.where}`;
       if (seen.has(signature)) return false;
       seen.add(signature);
       return true;
@@ -121,7 +154,11 @@ export function useCitySearch(query: string) {
   const local = useMemo(() => {
     const folded = fold(q);
     if (!folded) return [];
-    return KNOWN.filter((place) => fold(place.name).startsWith(folded));
+    return KNOWN.flatMap((place) => {
+      if (fold(place.name).startsWith(folded)) return [place];
+      const alias = place.aliases?.find((name) => fold(name).startsWith(folded));
+      return alias ? [{ ...place, where: `${alias} è in ${place.name}` }] : [];
+    });
   }, [q]);
 
   const fresh = result?.q === q ? result : null;

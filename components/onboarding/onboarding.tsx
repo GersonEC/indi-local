@@ -3,6 +3,7 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Stamp } from "@/components/cities/stamp";
 import { Button } from "@/components/ui/button";
+import { track } from "@/lib/track";
 import { cn } from "@/lib/utils";
 import { answerLabel, CITY, INTERESTS, ROW_LABEL, tripCity, type SavedProfile, type StepId } from "./copy";
 import "./onboarding.css";
@@ -180,6 +181,21 @@ function OnboardingFlow({ saved }: { saved: SavedProfile | null }) {
   useEffect(() => {
     ready.current = true;
   }, []);
+
+  // Counted when the traveler steps into the last travel screen, not when a saved profile reopens on it.
+  const lastStep = useRef(flow.step);
+  useEffect(() => {
+    const before = lastStep.current;
+    lastStep.current = flow.step;
+    if (flow.step !== "unlock" || before === "unlock" || !flow.answers.city) return;
+    track("questionnaire_completed", flow.answers.city, {
+      days: flow.answers.days ?? 0,
+      pace: flow.answers.pace ?? "",
+      interests: flow.answers.interests.join(","),
+      group: flow.answers.group ?? "",
+      meet: flow.answers.meet ?? "",
+    });
+  }, [flow.step, flow.answers]);
   const rows = flow.steps.slice(0, flow.index + 1).map((step) => {
     const value = answerLabel(step, flow.answers);
     const current = step === flow.step;

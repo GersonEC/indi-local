@@ -1,0 +1,170 @@
+/* Map pins and popups for the destinations, on top of the Milano map styles. */
+
+.dst-pin-icon {
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+}
+
+.dst-pin {
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  transition: transform 150ms ease-out;
+}
+
+.dst-pin-dot {
+  width: 16px;
+  height: 16px;
+  background: var(--pin-bg);
+  box-shadow: 0 0 0 3px #fff, 0 2px 6px rgb(0 0 0 / 0.3);
+}
+
+/* A point a local recommends shows the local's face. */
+.dst-pin-face {
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 0 0 3px #fff, 0 3px 10px rgb(0 0 0 / 0.35);
+}
+
+/* Beats Leaflet's ".leaflet-container .leaflet-marker-pane img { width: auto }". */
+.leaflet-marker-icon.dst-pin-icon .dst-pin-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dst-pin[data-focus="true"] {
+  scale: 1.3;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--foreground), 0 4px 14px rgb(0 0 0 / 0.4);
+}
+
+.dst-pin[data-drop] {
+  animation: mil-drop 380ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards;
+  animation-delay: calc(min(var(--i), 16) * 25ms);
+}
+
+.dst-popup .leaflet-popup-content {
+  margin: 10px;
+}
+
+.dst-pop {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+}
+
+.dst-pop-media {
+  position: relative;
+  width: 100%;
+  margin-bottom: 6px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--muted);
+  aspect-ratio: 16 / 10;
+}
+
+.dst-pop-media video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dst-pop-note {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.dst-pop-city {
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.dst-pop strong {
+  padding: 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.dst-pop p {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+
+.dst-popup a.dst-pop-local {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-top: 8px;
+  padding: 4px 14px 4px 6px;
+  border-radius: 999px;
+  background: var(--foreground);
+  color: var(--background);
+  font: 600 13px/1.2 var(--font-sans);
+  text-decoration: none;
+  touch-action: manipulation;
+  transition: scale 150ms ease-out;
+}
+
+.dst-pop-local img {
+  border-radius: 999px;
+  background: #fff;
+}
+
+.dst-pop-local:active {
+  scale: 0.97;
+}
+
+.dst-pop-local:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+/* No assistant bubble on these maps, so the zoom buttons can sit in the corner. */
+.dst-map .leaflet-bottom.leaflet-right {
+  margin-right: 0;
+}
+
+/* Days past the first stay visible but unreadable until the itinerary is bought. */
+.dst-locked {
+  filter: blur(7px);
+  user-select: none;
+  mask-image: linear-gradient(to bottom, #000 30%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .leaflet-marker-icon:hover .dst-pin {
+    transform: scale(1.15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dst-pin[data-drop] {
+    animation-duration: 180ms;
+    animation-delay: 0ms;
+  }
+
+  .dst-pop-local:active {
+    scale: none;
+  }
+}
