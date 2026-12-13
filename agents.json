@@ -1,0 +1,10 @@
+{
+    "agents": [
+        {
+            "config": "agent_configs\\Indi-Assistant.json",
+            "id": "agent_1001m9n95n8wf3z8mzgh0qnaqj0b",
+            "branch_id": "agtbrch_4701m9n95p51fan9z186dz0c1knf",
+            "version_id": "agtvrsn_5001m9nj7242ecntjv6yab85wwgr"
+        }
+    ]
+}

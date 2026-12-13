@@ -1,0 +1,21 @@
+{
+    "description": "Search the local directory of people (engineers, designers, data scientists, product managers). Call this whenever the user asks who you know, or asks for people by profession, skill, or name. The client shows profile cards on screen and returns the matches.",
+    "dynamic_variables": {
+        "dynamic_variable_placeholders": {}
+    },
+    "expects_response": true,
+    "name": "search_profiles",
+    "parameters": {
+        "description": "Filters for the directory search",
+        "properties": {
+            "role": {
+                "type": "string",
+                "description": "Profession, role, skill, or name to filter by, e.g. 'engineer', 'designer'. Omit to get everyone."
+            }
+        },
+        "required": [],
+        "type": "object"
+    },
+    "response_timeout_secs": 30,
+    "type": "client"
+}

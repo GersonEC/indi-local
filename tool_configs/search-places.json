@@ -1,0 +1,29 @@
+{
+    "description": "Search the places on the Milano map that local hosts recommend: cafes, bars, restaurants, bookshops, parks, viewpoints, coworking spaces, museums and nightlife. Call this whenever the visitor asks where to eat, drink, work, relax, meet people or go, or asks what a particular local (Iris, Fabiana, Sabrina, Christian or Erica) recommends. The client shows place cards on screen, each with a View on map button, and returns the details of the matches.",
+    "dynamic_variables": {
+        "dynamic_variable_placeholders": {}
+    },
+    "expects_response": true,
+    "name": "search_places",
+    "parameters": {
+        "description": "What the visitor is looking for",
+        "properties": {
+            "query": {
+                "type": "string",
+                "description": "Keywords for what the visitor wants, in English, with a few related words, e.g. 'coffee cafe breakfast cappuccino', 'rooftop sunset view', 'books reading', 'park outdoors nature'. Omit to list a local's places."
+            },
+            "local": {
+                "type": "string",
+                "description": "Only places recommended by this local: Iris, Fabiana, Sabrina, Christian or Erica."
+            },
+            "limit": {
+                "type": "integer",
+                "description": "How many places to show, from 1 to 6. Defaults to 4."
+            }
+        },
+        "required": [],
+        "type": "object"
+    },
+    "response_timeout_secs": 30,
+    "type": "client"
+}

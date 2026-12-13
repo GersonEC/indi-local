@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { LayerGroup, Map as LeafletMap, PointTuple } from "leaflet";
+import type { LayerGroup, Map as LeafletMap, Marker, PointTuple } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { cn } from "@/lib/utils";
 import { localOf, type Stop } from "./giro";
@@ -12,7 +12,16 @@ export type Pin = { stop: Stop; added: boolean; number: number | null };
 
 export type MapPadding = { topLeft: PointTuple; bottomRight: PointTuple };
 
+/**
+ * Brings one place into focus: highlights its pin and flies to it. The token
+ * changes on every request, so asking for the same place twice flies again.
+ */
+export type MapFocus = { id: string; token: number };
+
 const MILANO: PointTuple = [45.4642, 9.19];
+
+/** Zoom level that shows a place with its neighbourhood around it. */
+const FOCUS_ZOOM = 15;
 
 function popupFor(pin: Pin, onToggle: () => void) {
   const local = localOf(pin.stop.localId);
@@ -53,6 +62,8 @@ export function CityMap({
   fitKey,
   fit,
   padding,
+  focus,
+  onClearFocus,
   className,
 }: {
   pins: Pin[];
@@ -63,19 +74,27 @@ export function CityMap({
   /** Frame these stops instead of every pin. Must be referentially stable. */
   fit?: Stop[];
   padding: (width: number) => MapPadding;
+  /** The place to highlight. It must also be in `pins`. */
+  focus?: MapFocus | null;
+  /** The visitor clicked the empty map, so the highlight can go. */
+  onClearFocus?: () => void;
   className?: string;
 }) {
   const [L, setL] = useState<Leaflet | null>(null);
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
   const layer = useRef<LayerGroup | null>(null);
+  const markers = useRef<Map<string, Marker>>(new Map());
   const lastKey = useRef<string | null>(null);
   const toggleRef = useRef(onToggle);
   const paddingRef = useRef(padding);
+  const clearFocusRef = useRef(onClearFocus);
+  const focusId = focus?.id ?? null;
 
   useEffect(() => {
     toggleRef.current = onToggle;
     paddingRef.current = padding;
+    clearFocusRef.current = onClearFocus;
   });
 
   useEffect(() => {
@@ -98,6 +117,7 @@ export function CityMap({
       maxZoom: 19,
     }).addTo(m);
     layer.current = L.layerGroup().addTo(m);
+    m.on("click", () => clearFocusRef.current?.());
     map.current = m;
     lastKey.current = null;
     const observer = new ResizeObserver(() => m.invalidateSize());
@@ -117,6 +137,8 @@ export function CityMap({
     const fresh = lastKey.current !== fitKey;
     lastKey.current = fitKey;
     group.clearLayers();
+    markers.current.clear();
+    const pad = paddingRef.current(el.current?.clientWidth ?? 1024);
 
     if (route.length > 1) {
       L.polyline(
@@ -132,13 +154,13 @@ export function CityMap({
         iconSize: [44, 44],
         iconAnchor: [22, 22],
         popupAnchor: [0, -14],
-        html: `<span class="mil-pin" ${fresh ? "data-drop" : ""} data-added="${pin.added}" style="--pin-bg:${local.tint};--pin-ink:${local.ink};--i:${i}">${pin.number ?? ""}</span>`,
+        html: `<span class="mil-pin" ${fresh ? "data-drop" : ""} data-added="${pin.added}" data-focus="${pin.stop.id === focusId}" style="--pin-bg:${local.tint};--pin-ink:${local.ink};--i:${i}">${pin.number ?? ""}</span>`,
       });
-      L.marker([pin.stop.lat, pin.stop.lng], {
+      const marker = L.marker([pin.stop.lat, pin.stop.lng], {
         icon,
         title: pin.stop.name,
         riseOnHover: true,
-        zIndexOffset: pin.added ? 1000 : 0,
+        zIndexOffset: pin.stop.id === focusId ? 2000 : pin.added ? 1000 : 0,
       })
         .bindPopup(
           () =>
@@ -146,13 +168,21 @@ export function CityMap({
               toggleRef.current(pin.stop);
               m.closePopup();
             }),
-          { closeButton: false, className: "mil-popup", maxWidth: 260, minWidth: 220 },
+          {
+            closeButton: false,
+            className: "mil-popup",
+            maxWidth: 260,
+            minWidth: 220,
+            // Keep the popup clear of the floating locals bar and side panel.
+            autoPanPaddingTopLeft: pad.topLeft,
+            autoPanPaddingBottomRight: pad.bottomRight,
+          },
         )
         .addTo(group);
+      markers.current.set(pin.stop.id, marker);
     });
 
     if (fresh) {
-      const pad = paddingRef.current(el.current?.clientWidth ?? 1024);
       const animate = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const framed = fit ?? pins.map((p) => p.stop);
       if (framed.length) {
@@ -162,7 +192,30 @@ export function CityMap({
         m.setView(MILANO, 13, { animate });
       }
     }
-  }, [L, pins, route, fitKey, fit]);
+  }, [L, pins, route, fitKey, fit, focusId]);
+
+  // Flies to the focused place once its pin is on the map, then opens its
+  // popup. The pins and the route are left as they are.
+  useEffect(() => {
+    const m = map.current;
+    const marker = focusId ? markers.current.get(focusId) : undefined;
+    if (!L || !m || !marker) return;
+    const at = marker.getLatLng();
+    const pad = paddingRef.current(el.current?.clientWidth ?? 1024);
+    const animate = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const openPopup = () => marker.openPopup();
+    m.once("moveend", openPopup);
+    m.fitBounds(L.latLngBounds([at, at]), {
+      paddingTopLeft: pad.topLeft,
+      paddingBottomRight: pad.bottomRight,
+      maxZoom: FOCUS_ZOOM,
+      animate,
+    });
+    return () => {
+      m.off("moveend", openPopup);
+    };
+    // The token is the trigger: the same place can be asked for again.
+  }, [L, focusId, focus?.token]);
 
   return <div ref={el} role="region" aria-label="Mappa di Milano" className={cn("mil-citymap isolate bg-muted", className)} />;
 }

@@ -27,6 +27,33 @@ This repo uses pnpm (`packageManager` in `package.json`). Next.js wants Node.js 
 
 The old `/milano` and `/milano/[id]` URLs redirect to the new ones (`redirects` in `next.config.ts`).
 
+### The assistant on `/cities/milano`
+
+A chat bubble is docked in the bottom right corner of the map, next to the itinerary bar, and on the profile and itinerary pages under `/cities/milano`. It is mounted once in `app/(app)/cities/layout.tsx`, so the conversation survives moving between them. It opens an ElevenLabs voice and text agent over the side panel. The agent answers from the same static data as the map. It calls three client tools (`components/agent/agent-chat.tsx`): `search_places` finds places, `search_guides` finds the five locals (both in `components/milano/search.ts`), and `create_itinerary` builds a day-by-day plan from the places (`components/milano/plan.ts`). Matches show up as place cards, guide cards and an itinerary card. **View on map** on a card minimizes the chat and highlights that place on the map. It does not touch the selected local or the giro; the place is added to the pins already shown, and a click on the empty map clears the highlight.
+
+**Itineraries.** An empty chat offers to create an itinerary from the interests saved in onboarding (interests, days and pace; `components/milano/preferences.ts`). They are read from the browser's saved profile (`components/onboarding/saved.ts`) and never sent to ElevenLabs: the agent calls `create_itinerary` with only what the visitor said, and the client fills in the rest from the saved answers. The card lists the stops by day. Nothing is saved until the visitor presses **Add to my itinerary**, which adds the stops to the same itinerary as the map (`useGiro().addMany`).
+
+It needs `ELEVENLABS_API_KEY` in `.env`. The agent, its prompt and its tools live on ElevenLabs. `agents.json`, `agent_configs/` and `tool_configs/` are the CLI's local copies. The tools in `tool_configs/` (`search-places.json`, `search-guides.json`, `create-itinerary.json`) are created on the agent, and its prompt names them. Change one of these and push it with the ElevenLabs CLI, or the agent will not know.
+
+## Configuration and deploying
+
+The only secret is `ELEVENLABS_API_KEY`. It powers the assistant and is read on the server only: `lib/elevenlabs-server.ts` and `app/api/elevenlabs/session/route.ts` use it to mint a short-lived token (voice) or signed URL (text), and the browser connects with that. The key never reaches the browser.
+
+**Locally.** Copy `.env.example` to `.env` and set the key. `.env*` is gitignored. Restart `pnpm dev` after changing it.
+
+**When you launch.**
+
+1. Set `ELEVENLABS_API_KEY` as an environment variable in your host's settings (on Vercel: Project Settings, Environment Variables). Do not commit `.env`.
+2. Never give it a `NEXT_PUBLIC_` prefix. Those variables are shipped to the browser.
+3. Redeploy, so the new value is picked up.
+
+**Before you go live.**
+
+- Anyone who opens the site can start a conversation, and ElevenLabs bills per conversation. Rate-limit the session route, or require a login, before sharing the link widely.
+- Restrict the key's scope in the ElevenLabs dashboard, and rotate it if it leaks.
+- Saved answers are a sqlite file (`data/indi.sqlite`, see below). That works on a server or VPS, but not on serverless hosts such as Vercel, where the filesystem does not persist. Use a hosted database there.
+- The agent, its prompt and its tools live on ElevenLabs, not in the deploy. Changing `agent_configs/` or `tool_configs/` here changes nothing live until you push it to ElevenLabs.
+
 ## Saved answers
 
 Answers and the current step live in the browser's `localStorage`, under `indi:onboarding`. Each browser has its own draft, nothing is sent to the server, and it doesn't follow a person to another device. **Reset**, at the bottom of onboarding, deletes it.

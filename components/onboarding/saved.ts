@@ -86,6 +86,10 @@ function subscribe(listener: () => void) {
   };
 }
 
+export function loadSavedProfile(): SavedProfile | null {
+  return parse(read());
+}
+
 /** `undefined` until the browser's saved profile has been read; `null` when there is none. */
 export function useSavedProfile(): SavedProfile | null | undefined {
   const raw = useSyncExternalStore(subscribe, read, () => undefined);
