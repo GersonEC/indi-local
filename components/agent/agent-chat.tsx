@@ -51,9 +51,8 @@ type AgentChatProps = {
   onOpenChange?: (open: boolean) => void;
   /** The assistant is choosing places for an itinerary, or has stopped. */
   onChoosing?: (choosing: boolean) => void;
-  /** The itinerary the assistant chose, day by day, for the map. */
-  /** `approved`: the visitor already chose this itinerary, so it is saved as theirs. */
-  onPlan?: (days: Stop[][], approved?: boolean) => void;
+  /** The itinerary the assistant chose, day by day. It becomes the visitor's itinerary. */
+  onPlan?: (days: Stop[][]) => void;
   /** A message to send as soon as the chat appears, e.g. from the onboarding button. */
   startWith?: string;
   /** The message in `startWith` has been sent, so it can be forgotten. */
@@ -215,8 +214,6 @@ export function AgentChat({
   );
 
   const planRef = useRef(onPlan);
-  /** The itinerary asked for up front, from onboarding, is already the visitor's decision. */
-  const approveFirstPlan = useRef(Boolean(startWith));
   useEffect(() => {
     planRef.current = onPlan;
   });
@@ -272,12 +269,7 @@ export function AgentChat({
       // The itinerary lives on the map, in its panel and the bar along the bottom,
       // so the chat steps aside to leave them in view.
       if (!pinnedRef.current) setOpen(false);
-      const approved = approveFirstPlan.current;
-      approveFirstPlan.current = false;
-      planRef.current?.(
-        plan.days.map((day) => day.stops.map(({ stop }) => stop)),
-        approved,
-      );
+      planRef.current?.(plan.days.map((day) => day.stops.map(({ stop }) => stop)));
       const asked =
         typeof parameters?.days === "number"
           ? Math.min(Math.max(Math.round(parameters.days), 1), 4)
@@ -292,11 +284,9 @@ export function AgentChat({
         basedOn: plan.basedOn,
         basedOnSavedInterests: plan.fromProfile,
         matchedWhatWasAsked: plan.matched,
-        savedAsTheirItinerary: approved,
+        savedAsTheirItinerary: true,
         note:
-          (approved
-            ? "The visitor asked for this itinerary themselves, so it is already saved as their itinerary. The chat has closed so they can see it on the map, with the stops listed day by day in a panel beside it. Do not mention any buttons. Do not repeat the interests or list the places. Reply with one short sentence saying it is saved and on the map, and invite changes such as fewer stops, another guide or another theme."
-            : "The chat has closed so the visitor can see the itinerary on the map, with the stops listed day by day in a panel beside it. The bar along the bottom of the map lets them keep it: Approva itinerario when they have nothing saved yet, otherwise Aggiungi, which puts these after what they saved, or Sostituisci, which replaces it. Nothing changes until they press one. Do not repeat the interests or list the places. Reply with one short sentence that invites changes, such as fewer stops, another guide or another theme.") +
+          "This itinerary is already saved as the visitor's itinerary, in place of any they had. The chat has closed so they can see it on the map, with the stops listed day by day in a panel beside it. They can add or remove places straight from the map. Do not mention any buttons. Do not repeat the interests or list the places. Reply with one short sentence saying it is saved and on the map, and invite changes such as fewer stops, another guide or another theme." +
           (plan.matched
             ? ""
             : " Nothing on the map matched exactly, so say these are highlights and ask what they would like instead.") +

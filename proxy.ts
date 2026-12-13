@@ -7,9 +7,10 @@ function same(a: string, b: string) {
   return diff === 0;
 }
 
-/** /admin asks for ADMIN_PASSWORD (any username). Without it set, only local development gets in. */
+/** /admin asks for ADMIN_PASSWORD, and ADMIN_USER when it is set (otherwise any username). Without a password, only local development gets in. */
 export function proxy(request: NextRequest) {
   const password = process.env.ADMIN_PASSWORD;
+  const user = process.env.ADMIN_USER;
   if (!password) {
     if (process.env.NODE_ENV === "development") return NextResponse.next();
     return new NextResponse("Not found", { status: 404 });
@@ -20,7 +21,10 @@ export function proxy(request: NextRequest) {
     try {
       decoded = atob(encoded);
     } catch {}
-    if (same(decoded.slice(decoded.indexOf(":") + 1), password)) return NextResponse.next();
+    const colon = decoded.indexOf(":");
+    const userOk = !user || same(decoded.slice(0, colon), user);
+    const passwordOk = same(decoded.slice(colon + 1), password);
+    if (colon >= 0 && userOk && passwordOk) return NextResponse.next();
   }
   return new NextResponse("Accesso riservato", {
     status: 401,
