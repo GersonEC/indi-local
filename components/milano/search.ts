@@ -1,8 +1,8 @@
-import { creators } from "./milano";
-import { LEVELS, average, fromPrice, hasScore, profileById, profiles, reviewCount } from "./profiles";
+import { everyone } from "./city-data";
+import { LEVELS, allProfiles, average, fromPrice, hasScore, profileById, reviewCount } from "./profiles";
 
 /**
- * Searches the places on the /milano map. The chat assistant's
+ * Searches the places on a city's map. The chat assistant's
  * `search_places` tool calls this, and the answer both renders as place cards
  * in the chat and goes back to the agent so it can talk about the results.
  */
@@ -16,6 +16,8 @@ export type PlaceHit = {
   localId: string;
   localName: string;
   theme: string;
+  /** The slug of the map the place is on. */
+  city: string;
   /** Poster of the place's video, when its local uploaded one. */
   poster: string | null;
   /** The best time to go, when a local's route mentions the place. */
@@ -64,7 +66,7 @@ function stem(word: string): string {
   return word.length > 3 && word.endsWith("s") ? word.slice(0, -1) : word;
 }
 
-const INDEX: Indexed[] = creators.flatMap((local) => {
+const INDEX: Indexed[] = everyone.flatMap((local) => {
   const profile = profileById(local.id);
   return local.places.map((place): Indexed => {
     const stop = profile
@@ -78,8 +80,9 @@ const INDEX: Indexed[] = creators.flatMap((local) => {
       localId: local.id,
       localName: local.name,
       theme: local.theme,
-      poster: local.videos.some((video) => video.id === place.id) ? `/milano/posters/${place.id}.jpg` : null,
-      when: stop?.when ?? null,
+      city: local.city,
+      poster: local.videos.find((video) => video.id === place.id)?.poster ?? null,
+      when: stop?.when ?? place.when ?? null,
       note: stop?.note ?? null,
       lat: place.lat,
       lng: place.lng,
@@ -107,11 +110,13 @@ function score(entry: { fields: { weight: number; words: string[] }[] }, tokens:
 }
 
 function toHit(entry: Indexed): PlaceHit {
-  const { id, name, tagline, body, localId, localName, theme, poster, when, note, lat, lng } = entry;
-  return { id, name, tagline, body, localId, localName, theme, poster, when, note, lat, lng };
+  const { id, name, tagline, body, localId, localName, theme, city, poster, when, note, lat, lng } = entry;
+  return { id, name, tagline, body, localId, localName, theme, city, poster, when, note, lat, lng };
 }
 
 export type PlaceQuery = {
+  /** The map to search, by slug. */
+  city: string;
   /** Keywords: what the visitor wants (coffee, rooftop, books, a park...). */
   query?: string;
   /** Only the places of this local, by name or id. */
@@ -124,10 +129,10 @@ export type PlaceQuery = {
  * returns places in map order, so "what does Iris suggest?" works with only
  * `local`. A query with no match returns nothing rather than a guess.
  */
-export function searchPlaces({ query, local, limit }: PlaceQuery): PlaceHit[] {
+export function searchPlaces({ city, query, local, limit }: PlaceQuery): PlaceHit[] {
   const cap = Math.min(Math.max(Math.trunc(limit ?? DEFAULT_LIMIT) || DEFAULT_LIMIT, 1), MAX_LIMIT);
   const tokens = placeTokens(query);
-  const ranked = rankPlaces(tokens, local);
+  const ranked = rankPlaces(city, tokens, local);
   if (tokens.length === 0) return ranked.slice(0, cap).map((match) => match.hit);
   // A weak match next to a strong one is noise: keep what is close to the best.
   const floor = (ranked[0]?.score ?? 0) * RELEVANCE_FLOOR;
@@ -145,14 +150,16 @@ export function placeTokens(query?: string): string[] {
 }
 
 /**
- * Every place that matches the words, best first. With no words it is every
- * place in map order. `local` limits it to one guide, by name or id.
+ * Every place on the map of `city` that matches the words, best first. With
+ * no words it is every place in map order. `local` limits it to one guide, by
+ * name or id.
  */
-export function rankPlaces(tokens: string[], local?: string): { hit: PlaceHit; score: number }[] {
+export function rankPlaces(city: string, tokens: string[], local?: string): { hit: PlaceHit; score: number }[] {
   const wanted = local ? normalise(local).trim() : "";
+  const onMap = INDEX.filter((entry) => entry.city === city);
   const pool = wanted
-    ? INDEX.filter((entry) => normalise(entry.localId) === wanted || normalise(entry.localName) === wanted)
-    : INDEX;
+    ? onMap.filter((entry) => normalise(entry.localId) === wanted || normalise(entry.localName) === wanted)
+    : onMap;
   if (tokens.length === 0) return pool.map((entry) => ({ hit: toHit(entry), score: 0 }));
   return pool
     .map((entry) => ({ hit: toHit(entry), score: score(entry, tokens) }))
@@ -160,13 +167,14 @@ export function rankPlaces(tokens: string[], local?: string): { hit: PlaceHit; s
     .sort((a, b) => b.score - a.score);
 }
 
-/** A guide as the chat shows them: the local behind a profile page at /milano/<id>. */
+/** A guide as the chat shows them: the local behind a profile page at /cities/<city>/<id>. */
 export type GuideHit = {
   id: string;
+  city: string;
   name: string;
   theme: string;
   area: string;
-  years: number;
+  years: number | null;
   languages: string[];
   bio: string;
   photo: string | null;
@@ -196,14 +204,15 @@ const LANGUAGE_NAMES: Record<string, string> = {
   Português: "Portuguese",
 };
 
-const GUIDES: IndexedGuide[] = profiles.map((profile) => {
-  const creator = creators.find((item) => item.id === profile.id);
+const GUIDES: IndexedGuide[] = allProfiles.map((profile) => {
+  const creator = everyone.find((item) => item.id === profile.id);
   const tips = LEVELS.flatMap((level) => {
     const entry = profile.levels[level.id];
     return entry ? [entry.line, ...entry.stops.map((stop) => `${stop.name} ${stop.note}`)] : [];
   });
   return {
     id: profile.id,
+    city: profile.city,
     name: profile.name,
     theme: profile.theme,
     area: profile.area,
@@ -223,7 +232,7 @@ const GUIDES: IndexedGuide[] = profiles.map((profile) => {
       { weight: WEIGHT.body, words: wordsOf(profile.bio) },
       // The places a guide recommends say what they are into, in English.
       { weight: WEIGHT.body, words: wordsOf((creator?.places ?? []).map((place) => `${place.name} ${place.tagline ?? ""} ${place.body}`).join(" ")) },
-      { weight: WEIGHT.extra, words: wordsOf(`${profile.languages.map((language) => `${language} ${LANGUAGE_NAMES[language] ?? ""}`).join(" ")} ${profile.secret} ${tips.join(" ")}`) },
+      { weight: WEIGHT.extra, words: wordsOf(`${profile.languages.map((language) => `${language} ${LANGUAGE_NAMES[language] ?? ""}`).join(" ")} ${profile.secret ?? ""} ${tips.join(" ")}`) },
     ],
   };
 });
@@ -236,7 +245,7 @@ function guideToHit(entry: IndexedGuide): GuideHit {
 
 /** Best rated first, then the most experienced, then the most booked. */
 function byReputation(a: GuideHit, b: GuideHit): number {
-  return (b.rating ?? 0) - (a.rating ?? 0) || b.meetings - a.meetings || b.years - a.years;
+  return (b.rating ?? 0) - (a.rating ?? 0) || b.meetings - a.meetings || (b.years ?? 0) - (a.years ?? 0);
 }
 
 /**
@@ -244,14 +253,16 @@ function byReputation(a: GuideHit, b: GuideHit): number {
  * filler is gone, so it returns everyone, best rated first. Keywords (a theme,
  * a neighbourhood, a language, an interest) narrow the list and rank by match.
  */
-export function searchGuides({ query, limit }: { query?: string; limit?: number }): GuideHit[] {
-  const cap = Math.min(Math.max(Math.trunc(limit ?? GUIDES.length) || GUIDES.length, 1), GUIDES.length);
+export function searchGuides({ city, query, limit }: { city: string; query?: string; limit?: number }): GuideHit[] {
+  const guides = GUIDES.filter((entry) => entry.city === city);
+  if (guides.length === 0) return [];
+  const cap = Math.min(Math.max(Math.trunc(limit ?? guides.length) || guides.length, 1), guides.length);
   const tokens = wordsOf(query ?? "")
     .filter((word) => !STOP_WORDS.has(word) && !GUIDE_WORDS.has(word))
     .map(stem);
-  if (tokens.length === 0) return [...GUIDES].map(guideToHit).sort(byReputation).slice(0, cap);
+  if (tokens.length === 0) return guides.map(guideToHit).sort(byReputation).slice(0, cap);
 
-  const matches = GUIDES.map((entry) => ({ entry, score: score(entry, tokens) }))
+  const matches = guides.map((entry) => ({ entry, score: score(entry, tokens) }))
     .filter((match) => match.score > 0)
     .sort((a, b) => b.score - a.score || byReputation(a.entry, b.entry));
   const floor = (matches[0]?.score ?? 0) * RELEVANCE_FLOOR;

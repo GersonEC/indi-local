@@ -1,27 +1,24 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { cities, liveCity } from "@/components/cities/cities";
-import { destinationById, destinations } from "@/components/destinations/catalog";
-import { DestinationMap } from "@/components/destinations/destination-map";
-import { MilanoLocals } from "@/components/milano/locals";
+import { destinationById } from "@/components/destinations/catalog";
+import { CITIES, cityData } from "@/components/milano/city-data";
+import { CityLocals } from "@/components/milano/locals";
 
 export function generateStaticParams() {
-  return [...cities.filter((c) => c.live).map((c) => ({ city: c.slug })), ...destinations.map((d) => ({ city: d.id }))];
+  return CITIES.map((city) => ({ city: city.slug }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/cities/[city]">): Promise<Metadata> {
-  const slug = (await params).city;
-  const destination = destinationById(slug);
-  if (destination) {
-    return {
-      title: `${destination.name} · INDI`,
-      description: `I posti e i locals di ${destination.name}, su una mappa: ${destination.cities.join(", ")}.`,
-    };
-  }
-  const city = liveCity(slug);
+  const city = cityData((await params).city);
   if (!city) return {};
-  return { title: `${city.name} · INDI`, description: `I locals di ${city.name} e i loro posti, su una mappa.` };
+  const destination = destinationById(city.slug);
+  return {
+    title: `${city.name} · INDI`,
+    description: destination
+      ? `I posti e i locals di ${city.name}, su una mappa: ${destination.cities.join(", ")}.`
+      : `I locals di ${city.name} e i loro posti, su una mappa.`,
+  };
 }
 
 export default function CityPage({ params }: PageProps<"/cities/[city]">) {
@@ -34,8 +31,6 @@ export default function CityPage({ params }: PageProps<"/cities/[city]">) {
 
 async function SavedCity({ params }: Pick<PageProps<"/cities/[city]">, "params">) {
   const slug = (await params).city;
-  if (destinationById(slug)) return <DestinationMap id={slug} />;
-  const city = liveCity(slug);
-  if (!city) notFound();
-  return <MilanoLocals city={city.name} />;
+  if (!cityData(slug)) notFound();
+  return <CityLocals key={slug} slug={slug} />;
 }

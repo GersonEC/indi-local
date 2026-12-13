@@ -2,7 +2,8 @@ import { localOf, type Stop } from "./giro";
 import type { Creator, Place } from "./milano";
 import { profileById, type Profile } from "./profiles";
 
-export const ITINERARY_HREF = "/cities/milano/itinerary-1";
+/** Farther than this, two stops are in different cities of a destination. */
+const BETWEEN_CITIES_KM = 60;
 
 /** Streets are never a straight line: stretch the crow-flies distance before estimating. */
 const DETOUR = 1.3;
@@ -53,6 +54,7 @@ export function itineraryOf(list: Stop[]): Itinerary {
   });
   const locals: ItineraryLocal[] = [];
   for (const stop of stops) {
+    if (stop.local.curated) continue;
     const entry = locals.find((l) => l.local.id === stop.localId);
     if (entry) entry.stops.push(stop);
     else locals.push({ local: stop.local, profile: profileById(stop.localId), stops: [stop] });
@@ -62,6 +64,7 @@ export function itineraryOf(list: Stop[]): Itinerary {
 
 export function formatKm(km: number) {
   if (km < 1) return `${Math.max(100, Math.round(km * 10) * 100)}\u00a0m`;
+  if (km >= 100) return `${new Intl.NumberFormat("it-IT").format(Math.round(km))}\u00a0km`;
   return `${km.toFixed(1).replace(".", ",")}\u00a0km`;
 }
 
@@ -73,5 +76,6 @@ export function formatMinutes(minutes: number) {
 }
 
 export function legLabel(leg: Leg) {
+  if (leg.km > BETWEEN_CITIES_KM) return `${formatKm(leg.km)} · spostamento tra città`;
   return leg.walk ? `${formatMinutes(leg.minutes)} a piedi · ${formatKm(leg.km)}` : `${formatKm(leg.km)} · meglio coi mezzi`;
 }

@@ -1,3 +1,4 @@
+import { cityData } from "./city-data";
 import type { Stop } from "./giro";
 import { legBetween } from "./itinerary";
 import { interestKeywords, interestLabels, type TripPreferences } from "./preferences";
@@ -24,6 +25,8 @@ export type Travel = { km: number; minutes: number };
 export type PlanDay = { day: number; stops: PlanStop[]; travel: Travel };
 
 export type Plan = {
+  /** The slug of the map the plan was made on. */
+  city: string;
   days: PlanDay[];
   /** The days added up. The trip back to the start each morning is not counted. */
   travel: Travel;
@@ -53,12 +56,10 @@ const STOPS_PER_DAY = { relaxed: 3, balanced: 4, intense: 5 } as const;
 const MAX_STOPS = 12;
 const MAX_DAYS = 4;
 
-/** The middle of Milano, and how far out a place still counts as in the city. */
-const CITY_CENTRE = { lat: 45.4642, lng: 9.19 };
-const CITY_RADIUS = { lat: 0.08, lng: 0.12 };
-
-function inCity(place: PlaceHit): boolean {
-  return Math.abs(place.lat - CITY_CENTRE.lat) < CITY_RADIUS.lat && Math.abs(place.lng - CITY_CENTRE.lng) < CITY_RADIUS.lng;
+/** True when the place is in the area a trip on this map stays in. A map without one keeps everything. */
+function inCore(city: string, place: PlaceHit): boolean {
+  const core = cityData(city)?.core;
+  return !core || (Math.abs(place.lat - core.lat) < core.dLat && Math.abs(place.lng - core.lng) < core.dLng);
 }
 
 const SLOT_ORDER: Record<Slot, number> = { morning: 0, afternoon: 1, evening: 2 };
@@ -157,7 +158,7 @@ function paceOf(value: string | null | undefined): keyof typeof STOPS_PER_DAY | 
   return value === "relaxed" || value === "balanced" || value === "intense" ? value : null;
 }
 
-export function buildPlan(request: PlanRequest, saved: TripPreferences | null): Plan {
+export function buildPlan(city: string, request: PlanRequest, saved: TripPreferences | null): Plan {
   const asked = placeTokens(request.interests);
   const useProfile = asked.length === 0 && saved !== null;
   const tokens = useProfile ? placeTokens(interestKeywords(saved.interests)) : asked;
@@ -167,13 +168,13 @@ export function buildPlan(request: PlanRequest, saved: TripPreferences | null): 
   const perDay = STOPS_PER_DAY[pace];
   const wanted = Math.min(days * perDay, MAX_STOPS);
 
-  let ranked = rankPlaces(tokens, request.local);
+  let ranked = rankPlaces(city, tokens, request.local);
   let matched = true;
   if (tokens.length > 0 && ranked.length === 0) {
     // Nothing matches those words: fall back to the profile, then to highlights.
     matched = false;
-    ranked = rankPlaces(saved ? placeTokens(interestKeywords(saved.interests)) : [], request.local);
-    if (ranked.length === 0) ranked = rankPlaces([], request.local);
+    ranked = rankPlaces(city, saved ? placeTokens(interestKeywords(saved.interests)) : [], request.local);
+    if (ranked.length === 0) ranked = rankPlaces(city, [], request.local);
   }
   const noInterests = tokens.length === 0 || !matched;
   // With no interests to go on, start with the places that have a video.
@@ -181,7 +182,7 @@ export function buildPlan(request: PlanRequest, saved: TripPreferences | null): 
     ? [...ranked].sort((a, b) => Number(b.hit.poster !== null) - Number(a.hit.poster !== null))
     : ranked;
   // A trip in the city stays in the city, unless there are too few places in it.
-  const candidates = [...ordered.filter((match) => inCity(match.hit)), ...ordered.filter((match) => !inCity(match.hit))];
+  const candidates = [...ordered.filter((match) => inCore(city, match.hit)), ...ordered.filter((match) => !inCore(city, match.hit))];
   const picked = candidates.slice(0, wanted).map((match) => match.hit);
 
   const route = nearestFirst(picked);
@@ -203,5 +204,5 @@ export function buildPlan(request: PlanRequest, saved: TripPreferences | null): 
         ? [request.interests.trim()]
         : [];
   const travel = planDays.reduce((sum, day) => ({ km: sum.km + day.travel.km, minutes: sum.minutes + day.travel.minutes }), { km: 0, minutes: 0 });
-  return { days: planDays, travel, stops: planDays.flatMap((day) => day.stops), basedOn, fromProfile: useProfile && matched, pace, daysWanted: days, matched };
+  return { city, days: planDays, travel, stops: planDays.flatMap((day) => day.stops), basedOn, fromProfile: useProfile && matched, pace, daysWanted: days, matched };
 }

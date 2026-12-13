@@ -2,26 +2,58 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowLeftRight, ArrowRight, Check, ChevronDown, ChevronRight, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, Minus, Play, X } from "lucide-react";
+import { AiBadge } from "@/components/ui/ai-badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSavedProfile } from "@/components/onboarding/saved";
 import { cn } from "@/lib/utils";
 import { useMapRequest } from "./assistant";
 import { CategoryFilters } from "./category-filters";
+import { cityData, itineraryHref, localsIn, type CityData } from "./city-data";
 import { CityMap, type MapFocus, type MapPadding, type Pin } from "./city-map";
-import { countByCategory, inCategories, type CategoryId } from "./filters";
-import { localOf, stopOf, useGiro, type Giro, type Stop } from "./giro";
-import { formatKm, formatMinutes, ITINERARY_HREF } from "./itinerary";
+import { CATEGORIES, countByCategory, inCategories, type CategoryId } from "./filters";
+import { localOf, sameStops, stopOf, useGiro, type Giro, type Stop } from "./giro";
+import { formatKm, formatMinutes } from "./itinerary";
 import { AllPanel, Avatar, LocalPanel } from "./local-panel";
-import { creators, type Creator } from "./milano";
+import type { Creator } from "./milano";
 import { travelOf } from "./plan";
 import "./milano.css";
 
 const TILTS = ["-4deg", "3deg", "-2deg", "4deg", "-3deg"];
 
-const ALL: Stop[] = creators.flatMap((c) => c.places.map((place) => stopOf(c.id, place)));
+/** What a city's map works from, worked out once per city: its data never changes. */
+type CityView = {
+  all: Stop[];
+  byId: Map<string, Stop>;
+  /** What the map frames when it opens. */
+  home: Stop[];
+  posters: Map<string, string>;
+  /** The locals with a sticker in the bar. */
+  locals: Creator[];
+  /** The filters with places on this map. */
+  categories: CategoryId[];
+};
 
-const STOP_BY_ID = new Map(ALL.map((stop) => [stop.id, stop]));
+const VIEWS = new Map<string, CityView>();
+
+function viewOf(city: CityData): CityView {
+  let view = VIEWS.get(city.slug);
+  if (!view) {
+    const all = city.creators.flatMap((c) => c.places.map((place) => stopOf(c.id, place)));
+    const core = city.core;
+    const counts = countByCategory(all.map((stop) => stop.id));
+    view = {
+      all,
+      byId: new Map(all.map((stop) => [stop.id, stop])),
+      home: core ? all.filter((s) => Math.abs(s.lat - core.lat) < core.dLat && Math.abs(s.lng - core.lng) < core.dLng) : all,
+      posters: new Map(city.creators.flatMap((c) => c.videos.map((video) => [video.place.id, video.poster] as const))),
+      locals: localsIn(city),
+      categories: CATEGORIES.filter(({ id }) => counts[id] > 0).map(({ id }) => id),
+    };
+    VIEWS.set(city.slug, view);
+  }
+  return view;
+}
 
 export type CompareView = "mine" | "ai" | "both";
 
@@ -38,26 +70,35 @@ function travelTitle(count: number, travel: Travel): string {
   return `${count} tappe · ${formatKm(travel.km)} · ${formatMinutes(travel.minutes)}`;
 }
 
-const CITY: Stop[] = ALL.filter((s) => Math.abs(s.lat - 45.4642) < 0.08 && Math.abs(s.lng - 9.19) < 0.12);
+/** A group of stops in the itinerary sidebar: one day, or the visitor's own stops when they have no days. */
+type Section = { key: string; title: string; day: boolean; stops: Stop[] };
 
-/** With the chat open on a wide screen, the guide panel is on the left and the chat on the right, so the map keeps clear of both. */
-function padding(width: number, chatOpen: boolean): MapPadding {
-  if (width >= 768) {
-    return chatOpen ? { topLeft: [500, 190], bottomRight: [480, 100] } : { topLeft: [40, 190], bottomRight: [440, 100] };
-  }
-  return { topLeft: [16, 180], bottomRight: [16, 440] };
+function daySections(days: Stop[][], prefix: string): Section[] {
+  return days.filter((day) => day.length > 0).map((day, i) => ({ key: `${prefix}${i}`, title: `Giorno ${i + 1}`, day: true, stops: day }));
 }
 
-export function MilanoLocals({ city }: { city: string }) {
+/**
+ * On a wide screen the map keeps clear of what floats on each side: the
+ * itinerary or the videos in the left column, under the locals bar and as wide
+ * as it, and the chat or the videos on the right.
+ */
+function padding(width: number, left: boolean, right: boolean, tall: boolean): MapPadding {
+  if (width >= 768) return { topLeft: [left ? 490 : 40, 260], bottomRight: [right ? 480 : 40, tall ? 150 : 100] };
+  return { topLeft: [16, 200], bottomRight: [16, right ? 440 : tall ? 150 : 100] };
+}
+
+export function CityLocals({ slug }: { slug: string }) {
+  const city = cityData(slug) as CityData;
+  const { all, byId: stopById, home, posters, locals, categories: options } = useMemo(() => viewOf(city), [city]);
   const isLocal = useSavedProfile()?.answers.role === "live";
-  const title = isLocal ? `Chi racconta ${city} con te` : `Ecco i locals di ${city}`;
+  const title = isLocal ? `Chi racconta ${city.name} con te` : `Ecco i locals di ${city.name}`;
   const [localId, setLocalId] = useState<string | null>(null);
-  const giro = useGiro();
+  const giro = useGiro(city.slug);
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const local = localId ? localOf(localId) : null;
   // The filters narrow the places shown on the map, within the guide being looked at.
   const [categories, setCategories] = useState<CategoryId[]>([]);
-  const inScope = useMemo(() => (local ? local.places.map((place) => stopOf(local.id, place)) : ALL), [local]);
+  const inScope = useMemo(() => (local ? local.places.map((place) => stopOf(local.id, place)) : all), [local, all]);
   const visible = useMemo(() => inScope.filter((stop) => inCategories(stop.id, categories)), [inScope, categories]);
   const categoryCounts = useMemo(() => countByCategory(inScope.map((stop) => stop.id)), [inScope]);
   const toggleCategory = useCallback(
@@ -65,8 +106,8 @@ export function MilanoLocals({ city }: { city: string }) {
     [],
   );
   const clearCategories = useCallback(() => setCategories([]), []);
-  const focused = focus ? (STOP_BY_ID.get(focus.id) ?? null) : null;
-  const { request, done, choosing, chatOpen, preview: chosen, previewToken, clearPreview } = useMapRequest();
+  const focused = focus ? (stopById.get(focus.id) ?? null) : null;
+  const { request, done, choosing, chatOpen, preview: chosen, previewToken, clearPreview, createPlan } = useMapRequest();
   // The assistant's itinerary is a proposal until it becomes the visitor's own;
   // from then on the map shows it as their itinerary, like any other.
   const planStops = useMemo(() => chosen?.flat() ?? [], [chosen]);
@@ -76,10 +117,14 @@ export function MilanoLocals({ city }: { city: string }) {
   // at their own itinerary, the assistant's, or both on the map. Each new
   // proposal starts on the assistant's.
   const [view, setView] = useState<CompareView>("ai");
+  // The videos panel steps aside while there is an itinerary to read, and the
+  // visitor can open or close it either way. null follows the itinerary.
+  const [videosChoice, setVideosChoice] = useState<boolean | null>(null);
   const [seenToken, setSeenToken] = useState(previewToken);
   if (seenToken !== previewToken) {
     setSeenToken(previewToken);
     setView("ai");
+    setVideosChoice(null);
   }
   const comparing = preview !== null && giro.stops.length > 0;
   const shown: CompareView = comparing ? view : "ai";
@@ -108,6 +153,36 @@ export function MilanoLocals({ city }: { city: string }) {
     return showPlan ? planStops : null;
   }, [comparing, shown, giro.stops, planStops, together, showPlan]);
 
+  // The itinerary sidebar: the assistant's proposal while it is shown, the
+  // visitor's own itinerary otherwise. Their own keeps the assistant's days
+  // when it is still exactly what the assistant planned.
+  const sections = useMemo<Section[] | null>(() => {
+    const own: Section[] =
+      chosen && sameStops(planStops, giro.stops)
+        ? daySections(chosen, "own")
+        : [{ key: "own", title: "Le tue tappe", day: false, stops: giro.stops }];
+    if (preview && showPlan && both) {
+      return [{ key: "own", title: "Il tuo itinerario", day: false, stops: giro.stops }, ...daySections(preview, "ai")];
+    }
+    if (preview && showPlan) return daySections(preview, "ai");
+    return giro.stops.length > 0 ? own : null;
+  }, [chosen, planStops, giro.stops, showPlan, both, preview]);
+  // The sidebar shows only what the assistant planned: its proposal, or the
+  // visitor's itinerary while it is still exactly that proposal.
+  const byAi = showPlan ? !both : chosen !== null && sameStops(planStops, giro.stops);
+  const videosOpen = videosChoice ?? sections === null;
+  // With the chat on the right, the videos open over the itinerary on the left.
+  const itineraryShown = sections !== null && !(videosOpen && chatOpen);
+  const left = (videosOpen && chatOpen) || itineraryShown;
+  const right = chatOpen || videosOpen;
+  // With stops in it the itinerary bar takes two rows, so what floats above it sits higher.
+  const tallStrip = showPlan || giro.stops.length > 0;
+  const showStop = useCallback((stop: Stop) => setFocus({ id: stop.id, token: Date.now() }), []);
+  const pickLocal = useCallback((id: string | null) => {
+    setLocalId(id);
+    if (id) setVideosChoice(true);
+  }, []);
+
   const pins = usePins(visible, giro.stops, focused, showPlan ? planStops : NO_STOPS, showOwn, numbers);
   const compare = comparing
     ? {
@@ -134,10 +209,11 @@ export function MilanoLocals({ city }: { city: string }) {
   if (request && request.token !== applied) {
     setApplied(request.token);
     if (request.kind === "place") {
-      if (STOP_BY_ID.has(request.id)) setFocus({ id: request.id, token: request.token });
+      if (stopById.has(request.id)) setFocus({ id: request.id, token: request.token });
     } else {
       setFocus(null);
       setLocalId(request.id);
+      setVideosChoice(true);
     }
   }
   useEffect(() => {
@@ -147,15 +223,17 @@ export function MilanoLocals({ city }: { city: string }) {
   useEffect(() => {
     if (!localId) return;
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape" && !document.querySelector(".leaflet-popup")) setLocalId(null);
+      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector(".leaflet-popup")) setLocalId(null);
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [localId]);
 
   return (
-    <div className="relative isolate h-[calc(100dvh-4rem-1px)] min-h-[36rem] w-full overflow-hidden sm:h-[calc(100dvh-5rem-1px)]">
+    // The whole screen: the header floats over the map, leaving just its logo in the top left corner.
+    <div className="relative isolate h-dvh min-h-[36rem] w-full overflow-hidden">
       <CityMap
+        city={city}
         className="absolute inset-0"
         pins={pins}
         // While an itinerary from the assistant is shown, the visitor's own route steps aside.
@@ -173,31 +251,48 @@ export function MilanoLocals({ city }: { city: string }) {
               ? visible
               : local
                 ? undefined
-                : CITY
+                : home
         }
-        padding={(width) => padding(width, chatOpen)}
+        padding={(width) => padding(width, left, right, tallStrip)}
         focus={focus}
         onClearFocus={clearFocus}
       />
 
-      <div className="mil-float mil-in absolute inset-x-3 top-3 z-10 rounded-3xl bg-background px-3 py-2 md:top-4 md:right-auto md:left-4 md:max-w-[calc(100%-31.5rem)]">
+      <div className="mil-float mil-in absolute inset-x-3 top-[3.75rem] z-10 rounded-3xl bg-background px-3 py-2 max-md:rounded-[1.25rem] max-md:py-1.5 md:top-[5.25rem] md:right-auto md:left-4 md:w-[28.5rem]">
         <h1 className="sr-only">{title}</h1>
-        <div
-          role="group"
-          aria-label="Locals"
-          className="mil-rail flex gap-1 py-1 max-md:-mx-3 max-md:overflow-x-auto max-md:px-3"
-        >
-          {creators.map((item, i) => (
-            <Sticker
-              key={item.id}
-              local={item}
-              tilt={TILTS[i % TILTS.length]}
-              selected={item.id === localId}
-              onSelect={() => setLocalId(item.id === localId ? null : item.id)}
-            />
-          ))}
+        <div className="flex items-center gap-2">
+          <div
+            role="group"
+            aria-label="Locals"
+            className="mil-rail flex min-w-0 flex-1 gap-1 overflow-x-auto py-1 max-md:-ml-3 max-md:pl-3"
+          >
+            {locals.map((item, i) => (
+              <Sticker
+                key={item.id}
+                local={item}
+                tilt={TILTS[i % TILTS.length]}
+                selected={item.id === localId}
+                onSelect={() => pickLocal(item.id === localId ? null : item.id)}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            aria-label="Video dei locals"
+            title="Video dei locals"
+            aria-expanded={videosOpen}
+            aria-controls="mil-videos"
+            onClick={() => setVideosChoice(!videosOpen)}
+            className={cn(
+              "mil-press relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full select-none max-md:size-9 max-md:before:absolute max-md:before:-inset-1",
+              videosOpen ? "bg-muted text-foreground" : "mil-dark bg-foreground text-background",
+            )}
+          >
+            <Play aria-hidden="true" className="ml-0.5 size-4 fill-current" strokeWidth={0} />
+          </button>
         </div>
         <CategoryFilters
+          options={options}
           chosen={categories}
           counts={categoryCounts}
           shown={visible.length}
@@ -206,12 +301,28 @@ export function MilanoLocals({ city }: { city: string }) {
         />
       </div>
 
+      {sections ? (
+        <ItinerarySidebar
+          title={showPlan ? (both ? "Il tuo e la proposta dell’AI" : "Proposta dell’AI") : "Il tuo itinerario"}
+          sections={sections}
+          byAi={byAi}
+          numbers={numbers}
+          posters={posters}
+          onShow={showStop}
+          // A phone has room for the bar along the bottom only.
+          className={cn("max-md:hidden", !itineraryShown && "md:hidden", tallStrip && "md:bottom-36")}
+        />
+      ) : null}
+
       <aside
+        id="mil-videos"
+        hidden={!videosOpen}
         aria-label={local ? `Cosa propone ${local.name}` : "Tutte le proposte"}
         className={cn(
-          "mil-float mil-drawer absolute z-20 flex flex-col overflow-hidden rounded-3xl bg-card max-md:inset-x-3 max-md:bottom-20 max-md:h-[44%] md:bottom-24 md:w-[29rem]",
+          "mil-float mil-drawer absolute z-20 flex flex-col overflow-hidden rounded-3xl bg-card max-md:inset-x-3 max-md:bottom-20 max-md:h-[44%] md:bottom-24 md:w-[28.5rem]",
           // The chat takes the right side while it is open, so the panel moves under the locals bar on the left.
-          chatOpen ? "md:top-[12.75rem] md:left-4" : "md:top-4 md:right-4",
+          chatOpen ? "md:top-[17rem] md:left-4" : "md:top-4 md:right-4",
+          tallStrip && "max-md:bottom-32 md:bottom-36",
         )}
       >
         <div className="flex min-h-[4.75rem] items-center gap-3 border-b border-border p-4">
@@ -220,7 +331,7 @@ export function MilanoLocals({ city }: { city: string }) {
               <button
                 type="button"
                 aria-label="Torna a tutti i locals"
-                onClick={() => setLocalId(null)}
+                onClick={() => pickLocal(null)}
                 className="mil-press -ml-1 grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-muted"
               >
                 <ArrowLeft aria-hidden="true" className="size-4" />
@@ -236,7 +347,7 @@ export function MilanoLocals({ city }: { city: string }) {
           ) : (
             <>
               <span aria-hidden="true" className="flex shrink-0 -space-x-3">
-                {creators.slice(0, 3).map((item) => (
+                {locals.slice(0, 3).map((item) => (
                   <span key={item.id} className="rounded-full ring-2 ring-card">
                     <Avatar local={item} size={36} />
                   </span>
@@ -245,25 +356,37 @@ export function MilanoLocals({ city }: { city: string }) {
               <div className="min-w-0 flex-1">
                 <h2 className="text-lg leading-snug font-semibold">Tutte le proposte</h2>
                 <p className="truncate text-sm text-muted-foreground tabular-nums">
-                  {creators.length} locals · {ALL.length} posti
+                  {locals.length} locals · {all.length} posti
                 </p>
               </div>
             </>
           )}
+          <button
+            type="button"
+            aria-label="Riduci i video"
+            onClick={() => setVideosChoice(false)}
+            className="mil-press -mr-1 grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-muted"
+          >
+            <Minus aria-hidden="true" className="size-4" />
+          </button>
         </div>
         <div key={local?.id ?? "all"} className="mil-fade min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
-          {local ? <LocalPanel local={local} giro={giro} /> : <AllPanel giro={giro} onOpen={setLocalId} />}
+          {local ? <LocalPanel local={local} giro={giro} /> : <AllPanel creators={city.creators} giro={giro} onOpen={pickLocal} />}
         </div>
       </aside>
 
       <GiroStrip
         giro={giro}
+        itinerary={itineraryHref(city.slug)}
+        onCreatePlan={createPlan}
         proposal={showPlan ? planStops : null}
         numbers={numbers}
         compare={compare}
         onAddProposal={() => giro.addMany(planStops)}
         onUseProposal={() => giro.replaceAll(planStops)}
         onDiscardProposal={clearPreview}
+        // The chat bubble takes the bottom right corner of a phone.
+        className={cn(city.chat && "max-md:right-[4.75rem]")}
       />
     </div>
   );
@@ -295,18 +418,131 @@ function usePins(
   }, [visible, stops, focused, planned, showOwn, numbers]);
 }
 
+/** The itinerary on the left of the map, day by day. A stop flies the map to its pin. */
+function ItinerarySidebar({
+  title,
+  sections,
+  byAi,
+  numbers,
+  posters,
+  onShow,
+  className,
+}: {
+  title: string;
+  sections: Section[];
+  /** The stops are the assistant's itinerary, chosen from the visitor's interests. */
+  byAi: boolean;
+  /** With both itineraries shown, the number of each stop in the combined itinerary. */
+  numbers: Map<string, number> | null;
+  /** The poster of each place's video, by place id. */
+  posters: Map<string, string>;
+  onShow: (stop: Stop) => void;
+  className?: string;
+}) {
+  const count = sections.reduce((n, section) => n + section.stops.length, 0);
+  const days = sections.filter((section) => section.day).length;
+  const travel = sumTravel(sections.map((section) => travelOf(section.stops)));
+  const firsts = sections.reduce<number[]>((acc, _section, i) => [...acc, i ? acc[i - 1] + sections[i - 1].stops.length : 1], []);
+  return (
+    <aside
+      aria-label={title}
+      className={cn(
+        "mil-float mil-drawer absolute z-20 flex flex-col overflow-hidden rounded-3xl bg-card max-md:inset-x-3 max-md:bottom-20 max-md:h-[44%] md:top-[17rem] md:bottom-24 md:left-4 md:w-[28.5rem]",
+        className,
+      )}
+    >
+      <div className="flex min-h-[4.75rem] items-center gap-3 border-b border-border p-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg leading-snug font-semibold">{title}</h2>
+          <p className="truncate text-sm text-muted-foreground tabular-nums">
+            {days > 1 ? `${days} giorni · ` : ""}
+            {count} {count === 1 ? "tappa" : "tappe"} · {formatKm(travel.km)}
+          </p>
+        </div>
+        {byAi ? (
+          <AiBadge className="max-w-[11.5rem] shrink-0">Proposta dall’AI in base ai tuoi interessi</AiBadge>
+        ) : null}
+      </div>
+      <div className="mil-fade min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+        <div className="grid content-start gap-6">
+          {sections.map((section, s) => {
+            const part = travelOf(section.stops);
+            return (
+              <section key={section.key} aria-labelledby={`mil-it-${section.key}`}>
+                <h3
+                  id={`mil-it-${section.key}`}
+                  className={cn("text-base leading-snug font-semibold", sections.length === 1 && !section.day && "sr-only")}
+                >
+                  {section.title}
+                  {section.stops.length > 1 ? (
+                    <span className="font-normal text-muted-foreground tabular-nums">
+                      {" "}
+                      · {formatKm(part.km)} · {formatMinutes(part.minutes)}
+                    </span>
+                  ) : null}
+                </h3>
+                <ol className={cn("grid gap-2", !(sections.length === 1 && !section.day) && "mt-3")}>
+                  {section.stops.map((stop, i) => {
+                    const local = localOf(stop.localId);
+                    const number = numbers?.get(stop.id) ?? firsts[s] + i;
+                    const poster = posters.get(stop.id);
+                    return (
+                      <li key={stop.id}>
+                        <button
+                          type="button"
+                          aria-label={`Tappa ${number}: mostra ${stop.name} sulla mappa`}
+                          onClick={() => onShow(stop)}
+                          className="mil-press flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-2xl bg-muted p-2 pr-3 text-start select-none"
+                        >
+                          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-foreground text-xs font-semibold text-background tabular-nums">
+                            {number}
+                          </span>
+                          {poster ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={poster}
+                              alt=""
+                              width={40}
+                              height={50}
+                              loading="lazy"
+                              className="aspect-[4/5] w-10 shrink-0 rounded-lg bg-background object-cover outline outline-1 -outline-offset-1 outline-black/10"
+                            />
+                          ) : (
+                            <Avatar local={local} size={40} />
+                          )}
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-sm leading-snug font-semibold text-pretty break-words">{stop.name}</span>
+                            <span className="block truncate text-sm text-muted-foreground">Con {local.name}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            );
+          })}
+        </div>
+      </div>
+    </aside>
+  );
+}
+
 function Sticker({ local, tilt, selected, onSelect }: { local: Creator; tilt: string; selected: boolean; onSelect: () => void }) {
   return (
     <button
       type="button"
       aria-pressed={selected}
       onClick={onSelect}
-      className="mil-sticker flex w-[4.5rem] shrink-0 cursor-pointer flex-col items-center select-none"
+      className="mil-sticker flex w-[4.5rem] shrink-0 cursor-pointer flex-col items-center select-none max-md:w-auto max-md:min-w-[3.25rem] max-md:[--avatar-size:2.5rem]"
     >
-      <span className="mil-face rounded-full p-1" style={{ background: selected ? "var(--foreground)" : local.tint }}>
+      <span className="mil-face rounded-full p-1 max-md:p-[3px]" style={{ background: selected ? "var(--foreground)" : local.tint }}>
         <Avatar local={local} size={56} />
       </span>
-      <span className="-mt-2 rounded-full px-2.5 py-0.5 text-xs font-semibold" style={{ background: local.tint, color: local.ink, rotate: tilt }}>
+      <span
+        className="-mt-2 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap max-md:-mt-1.5 max-md:px-2 max-md:text-[11px]"
+        style={{ background: local.tint, color: local.ink, rotate: tilt }}
+      >
         {local.name}
       </span>
     </button>
@@ -368,16 +604,40 @@ function CompareMenu({ compare }: { compare: Compare }) {
   );
 }
 
+const STRIP =
+  "mil-float absolute inset-x-3 bottom-3 z-10 mx-auto max-w-[52rem] bg-foreground text-background md:right-[5.5rem] md:bottom-4 md:left-4";
+/** Stops on top with the whole width, actions underneath. The corners follow the buttons inside, 8px in. */
+const STRIP_TALL = "grid gap-1.5 rounded-[1.75rem] p-2";
+
+function StripTitle({ label, count }: { label: string; count: number }) {
+  return (
+    <p className="min-w-0 truncate pl-1 text-sm font-semibold max-sm:sr-only">
+      {label}
+      <span className="font-normal text-background/60 tabular-nums">
+        {" "}
+        · {count} {count === 1 ? "tappa" : "tappe"}
+      </span>
+    </p>
+  );
+}
+
 function GiroStrip({
   giro,
+  itinerary,
+  onCreatePlan,
   proposal,
   numbers,
   compare,
   onAddProposal,
   onUseProposal,
   onDiscardProposal,
+  className,
 }: {
   giro: Giro;
+  /** The itinerary page of this map. */
+  itinerary: string;
+  /** Plans an itinerary without the chat, on maps the assistant does not know yet. */
+  onCreatePlan: (() => void) | null;
   /** The itinerary the assistant chose, while it is not yet the visitor's own. */
   proposal: Stop[] | null;
   /** With both itineraries shown, the number of each stop in the combined itinerary. */
@@ -389,78 +649,81 @@ function GiroStrip({
   /** Makes the proposal the whole itinerary. */
   onUseProposal: () => void;
   onDiscardProposal: () => void;
+  className?: string;
 }) {
   if (proposal) {
     return (
-      <div className="mil-float absolute bottom-3 left-3 right-[4.75rem] z-10 mx-auto flex max-w-[52rem] items-center gap-2 rounded-full bg-foreground py-2 pr-2 pl-5 text-background sm:gap-3 md:right-[5.5rem] md:left-4 md:bottom-4">
-        {compare ? <CompareMenu compare={compare} /> : <span className="shrink-0 text-sm font-semibold max-sm:sr-only">Proposta dell’AI</span>}
-        <ol className="mil-rail mil-rail-quiet flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 max-sm:-ml-3 sm:gap-1.5">
-          {proposal.map((stop, i) => {
-            const local = localOf(stop.localId);
-            return (
-              <Fragment key={stop.id}>
-                {i > 0 ? <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 opacity-50 max-sm:hidden" /> : null}
-                <li className="flex shrink-0 items-center gap-1 rounded-full p-1" style={{ background: local.tint, color: local.ink }}>
-                  <span className="grid size-6 place-items-center rounded-full bg-foreground text-xs font-semibold text-background tabular-nums">
-                    {numbers?.get(stop.id) ?? i + 1}
-                  </span>
-                  <span className="max-w-[11rem] truncate pr-2 pl-1 text-sm font-semibold max-sm:sr-only" title={stop.name}>
-                    {stop.name}
-                  </span>
-                </li>
-              </Fragment>
-            );
-          })}
-        </ol>
-        <button
-          type="button"
-          onClick={onDiscardProposal}
-          className="mil-press mil-ghost h-10 shrink-0 cursor-pointer rounded-full bg-white/10 px-4 text-sm font-semibold select-none"
-        >
-          Scarta
-        </button>
-        {giro.stops.length > 0 ? (
-          <>
+      <div className={cn(STRIP, STRIP_TALL, className)}>
+        <div className="flex min-w-0 items-center gap-2">
+          {compare ? <CompareMenu compare={compare} /> : null}
+          <ol className="mil-rail mil-rail-quiet flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 sm:gap-1.5">
+            {proposal.map((stop, i) => {
+              const local = localOf(stop.localId);
+              return (
+                <Fragment key={stop.id}>
+                  {i > 0 ? <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 opacity-50 max-sm:hidden" /> : null}
+                  <li className="flex shrink-0 items-center gap-1 rounded-full p-1" style={{ background: local.tint, color: local.ink }}>
+                    <span className="grid size-6 place-items-center rounded-full bg-foreground text-xs font-semibold text-background tabular-nums">
+                      {numbers?.get(stop.id) ?? i + 1}
+                    </span>
+                    <span className="max-w-[11rem] truncate pr-2 pl-1 text-sm font-semibold max-sm:sr-only" title={stop.name}>
+                      {stop.name}
+                    </span>
+                  </li>
+                </Fragment>
+              );
+            })}
+          </ol>
+        </div>
+        <div className="flex items-center gap-2">
+          {compare ? null : <StripTitle label="Proposta dell’AI" count={proposal.length} />}
+          <div className="ml-auto flex items-center gap-1.5 max-sm:flex-1 sm:gap-2">
             <button
               type="button"
-              onClick={onAddProposal}
-              title="Aggiungi queste tappe dopo quelle del tuo itinerario"
-              className="mil-press mil-light inline-flex h-10 shrink-0 cursor-pointer items-center rounded-full bg-background px-4 text-sm font-semibold whitespace-nowrap text-foreground select-none"
+              onClick={onDiscardProposal}
+              className="mil-press mil-ghost h-10 shrink-0 cursor-pointer rounded-full bg-white/10 px-4 text-sm font-semibold select-none max-sm:flex-auto max-sm:px-2.5"
             >
-              Aggiungi
+              Scarta
             </button>
-            <button
-              type="button"
-              onClick={onUseProposal}
-              title="Sostituisci il tuo itinerario con questo. Il precedente resta disponibile."
-              className="mil-press mil-ghost inline-flex h-10 shrink-0 cursor-pointer items-center rounded-full bg-white/10 px-4 text-sm font-semibold whitespace-nowrap select-none"
-            >
-              Sostituisci
-            </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            onClick={onAddProposal}
-            className="mil-press mil-light inline-flex h-10 shrink-0 cursor-pointer items-center rounded-full bg-background px-4 text-sm font-semibold whitespace-nowrap text-foreground select-none"
-          >
-            Approva itinerario
-          </button>
-        )}
+            {giro.stops.length > 0 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onAddProposal}
+                  title="Aggiungi queste tappe dopo quelle del tuo itinerario"
+                  className="mil-press mil-light inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-background px-4 text-sm font-semibold whitespace-nowrap text-foreground select-none max-sm:flex-auto max-sm:px-2.5"
+                >
+                  Aggiungi
+                </button>
+                <button
+                  type="button"
+                  onClick={onUseProposal}
+                  title="Sostituisci il tuo itinerario con questo"
+                  className="mil-press mil-ghost inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 px-4 text-sm font-semibold whitespace-nowrap select-none max-sm:flex-auto max-sm:px-2.5"
+                >
+                  Sostituisci
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={onAddProposal}
+                className="mil-press mil-light inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-background px-4 text-sm font-semibold whitespace-nowrap text-foreground select-none max-sm:flex-auto"
+              >
+                Approva itinerario
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     );
   }
-  const filled = giro.stops.length > 0;
-  return (
-    <div className="mil-float absolute bottom-3 left-3 right-[4.75rem] z-10 mx-auto flex max-w-[52rem] items-center gap-2 rounded-full bg-foreground py-2 pr-2 pl-5 text-background sm:gap-3 md:right-[5.5rem] md:left-4 md:bottom-4">
-      {compare ? (
-        <CompareMenu compare={compare} />
-      ) : (
-        <span className={cn("shrink-0 text-sm font-semibold", filled && "max-sm:sr-only")}>Il tuo itinerario</span>
-      )}
-      {filled ? (
-        <>
-          <ol className="mil-rail mil-rail-quiet flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 max-sm:-ml-3 sm:gap-1.5">
+  if (giro.stops.length > 0) {
+    return (
+      <div className={cn(STRIP, STRIP_TALL, className)}>
+        <div className="flex min-w-0 items-center gap-2">
+          {compare ? <CompareMenu compare={compare} /> : null}
+          <ol className="mil-rail mil-rail-quiet flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 sm:gap-1.5">
             {giro.stops.map((stop, i) => {
               const local = localOf(stop.localId);
               return (
@@ -486,36 +749,48 @@ function GiroStrip({
               );
             })}
           </ol>
-          {giro.previous.length > 0 && !compare ? (
+        </div>
+        <div className="flex items-center gap-2">
+          {compare ? null : <StripTitle label="Il tuo itinerario" count={giro.stops.length} />}
+          <div className="ml-auto flex items-center gap-1.5 max-sm:flex-1 sm:gap-2">
             <button
               type="button"
-              onClick={giro.swapWithPrevious}
-              title={`Scambia con l’itinerario precedente (${giro.previous.length} tappe)`}
-              className="mil-press mil-ghost inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-white/10 px-3.5 text-sm font-semibold select-none"
+              onClick={giro.clear}
+              className="mil-press mil-ghost h-10 shrink-0 cursor-pointer rounded-full bg-white/10 px-4 text-sm font-semibold select-none max-sm:flex-auto max-sm:px-3"
             >
-              <ArrowLeftRight aria-hidden="true" className="size-4" />
-              <span className="max-md:sr-only">Precedente</span>
+              Svuota
+            </button>
+            <Link
+              href={itinerary}
+              className="mil-press mil-light inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-full bg-background pr-3 pl-4 text-sm font-semibold whitespace-nowrap text-foreground select-none max-sm:flex-auto max-sm:pr-2.5 max-sm:pl-3"
+            >
+              Vedi itinerario
+              <ChevronRight aria-hidden="true" className="size-4" />
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className={cn(STRIP, "flex items-center gap-2 rounded-full py-2 pr-2 pl-5 sm:gap-3", className)}>
+      {compare ? <CompareMenu compare={compare} /> : <span className="shrink-0 text-sm font-semibold">Il tuo itinerario</span>}
+      {giro.ready ? (
+        <>
+          <span className="min-w-0 flex-1 truncate py-2.5 text-sm text-background/70">
+            Vuoto, per ora. Tocca + su un posto per aggiungerlo.
+          </span>
+          {onCreatePlan ? (
+            <button
+              type="button"
+              onClick={onCreatePlan}
+              className="mil-press mil-light inline-flex h-10 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-background pr-3 pl-4 text-sm font-semibold whitespace-nowrap text-foreground select-none"
+            >
+              Crea itinerario
+              <ChevronRight aria-hidden="true" className="size-4" />
             </button>
           ) : null}
-          <button
-            type="button"
-            onClick={giro.clear}
-            className="mil-press mil-ghost h-10 shrink-0 cursor-pointer rounded-full bg-white/10 px-4 text-sm font-semibold select-none"
-          >
-            Svuota
-          </button>
-          <Link
-            href={ITINERARY_HREF}
-            className="mil-press mil-light inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-background pr-3 pl-4 text-sm font-semibold whitespace-nowrap text-foreground select-none"
-          >
-            Vedi itinerario
-            <ChevronRight aria-hidden="true" className="size-4" />
-          </Link>
         </>
-      ) : giro.ready ? (
-        <span className="min-w-0 flex-1 truncate py-2.5 text-sm text-background/70">
-          Vuoto, per ora. Tocca + su un posto per aggiungerlo.
-        </span>
       ) : (
         <span aria-hidden="true" className="h-10 flex-1" />
       )}

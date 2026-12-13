@@ -2,8 +2,10 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Footprints, Info, TramFront, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Footprints, Info, TramFront, X } from "lucide-react";
+import { track } from "@/lib/track";
 import { cn } from "@/lib/utils";
+import { cityData, cityHref, profileHref, type CityData } from "./city-data";
 import { CityMap, type MapPadding } from "./city-map";
 import { useGiro, type Giro } from "./giro";
 import { formatKm, itineraryOf, legLabel, type Itinerary, type ItineraryStop, type Tip } from "./itinerary";
@@ -13,39 +15,41 @@ import { eyebrow, primaryButton } from "./profile-parts";
 import { fromPrice } from "./profiles";
 import "./milano.css";
 
-const CITY_HREF = "/cities/milano";
+/** The logo floats over the top of the map, so the stops keep below it. */
+const pad = (width: number): MapPadding => ({ topLeft: [48, width >= 768 ? 100 : 76], bottomRight: [48, 48] });
 
-const pad = (): MapPadding => ({ topLeft: [48, 48], bottomRight: [48, 48] });
-
-export function MilanoItinerary() {
-  const giro = useGiro();
+export function CityItinerary({ slug }: { slug: string }) {
+  const city = cityData(slug) as CityData;
+  const mapHref = cityHref(city.slug);
+  const giro = useGiro(city.slug);
   const it = itineraryOf(giro.stops);
   const pins = useMemo(() => giro.stops.map((stop, i) => ({ stop, added: true, number: i + 1 })), [giro.stops]);
 
   if (giro.ready && !it.stops.length) {
     return (
-      <div className="mx-auto w-full max-w-[44rem] px-5 pt-4 pb-20">
-        <BackLink />
+      <div className="mx-auto w-full max-w-[44rem] px-5 pt-[4.5rem] pb-20 md:pt-24">
+        <BackLink href={mapHref} />
         <h1 className="mt-6 text-4xl leading-[1.15] font-semibold tracking-[-0.02em] text-balance">Il tuo itinerario</h1>
-        <Empty />
+        <Empty href={mapHref} />
       </div>
     );
   }
 
   return (
-    <div className="w-full md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,32rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,38rem)]">
-      <div className="relative h-[40dvh] min-h-64 bg-muted md:sticky md:top-20 md:h-[calc(100dvh-5rem-1px)]">
+    <div className="w-full md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,32rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,38rem)] print:block">
+      <div className="relative h-[40dvh] min-h-64 bg-muted md:sticky md:top-0 md:h-dvh print:hidden">
         {giro.ready ? (
-          <CityMap className="absolute inset-0" pins={pins} route={giro.stops} onToggle={(s) => giro.remove(s.id)} fitKey="itinerary" padding={pad} />
+          <CityMap city={city} className="absolute inset-0" pins={pins} route={giro.stops} onToggle={(s) => giro.remove(s.id)} fitKey="itinerary" padding={pad} />
         ) : null}
       </div>
 
-      <div className="min-w-0 px-5 pt-4 pb-20 md:px-8">
-        <BackLink />
+      <div className="min-w-0 px-5 pt-4 pb-20 md:px-8 md:pt-8 print:p-0">
+        <BackLink href={mapHref} />
         <header className="mil-in mt-5">
-          <span className={eyebrow}>Milano · Itinerario 1</span>
+          <span className={eyebrow}>{city.name} · Itinerario</span>
           <h1 className="mt-2 text-4xl leading-[1.15] font-semibold tracking-[-0.02em] text-balance">Il tuo itinerario</h1>
           <p className="mt-3 text-sm text-muted-foreground tabular-nums">{giro.ready ? stats(it) : "\u00a0"}</p>
+          <DownloadButton city={city.slug} stops={it.stops.length} from="top" className="mt-5 max-sm:w-full" />
         </header>
 
         <ol aria-label="Tappe in ordine" className="mt-8">
@@ -79,7 +83,7 @@ export function MilanoItinerary() {
               {it.locals.map(({ local, profile, stops }) => (
                 <li key={local.id}>
                   <Link
-                    href={`${CITY_HREF}/${local.id}`}
+                    href={profile ? profileHref(local) : mapHref}
                     className="mil-press mil-card flex items-center gap-3 rounded-2xl bg-card p-3 pr-4 select-none"
                   >
                     <Avatar local={local} size={48} />
@@ -111,8 +115,27 @@ export function MilanoItinerary() {
             </ul>
           </section>
         ) : null}
+
+        <DownloadButton city={city.slug} stops={it.stops.length} from="bottom" className="mt-14 w-full" />
       </div>
     </div>
+  );
+}
+
+/** Opens the print dialog, where the itinerary can be saved as a PDF. The print styles leave only the stops. */
+function DownloadButton({ city, stops, from, className }: { city: string; stops: number; from: string; className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        track("itinerary_download_clicked", city, { stops, from });
+        window.print();
+      }}
+      className={cn(primaryButton, "cursor-pointer print:hidden", className)}
+    >
+      <Download aria-hidden="true" className="size-4" />
+      Scarica itinerario
+    </button>
   );
 }
 
@@ -125,11 +148,11 @@ function stats(it: Itinerary) {
   return parts.join(" · ");
 }
 
-function BackLink() {
+function BackLink({ href }: { href: string }) {
   return (
     <Link
-      href={CITY_HREF}
-      className="mil-press -ml-2 inline-flex h-11 items-center gap-1 rounded-full pr-4 pl-2 text-sm font-medium text-muted-foreground"
+      href={href}
+      className="mil-press -ml-2 inline-flex h-11 items-center gap-1 rounded-full pr-4 pl-2 text-sm font-medium text-muted-foreground print:hidden"
     >
       <ChevronLeft aria-hidden="true" className="size-4" />
       Torna alla mappa
@@ -137,14 +160,14 @@ function BackLink() {
   );
 }
 
-function Empty() {
+function Empty({ href }: { href: string }) {
   return (
     <div className="mil-in mt-8 rounded-3xl bg-muted px-6 py-10">
       <p className="text-lg leading-snug font-semibold text-balance">Il tuo itinerario è ancora vuoto</p>
       <p className="mt-1.5 max-w-[48ch] text-sm leading-normal text-pretty text-muted-foreground">
         Torna alla mappa e tocca + sui posti che ti incuriosiscono. Li ritrovi qui, in ordine, con chi te li consiglia.
       </p>
-      <Link href={CITY_HREF} className={cn(primaryButton, "mt-6")}>
+      <Link href={href} className={cn(primaryButton, "mt-6")}>
         Vai alla mappa
       </Link>
     </div>
@@ -153,7 +176,7 @@ function Empty() {
 
 function StopCard({ stop, giro }: { stop: ItineraryStop; giro: Giro }) {
   return (
-    <article className="mil-card grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-3xl bg-card p-4">
+    <article className="mil-card grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-3xl bg-card p-4 print:break-inside-avoid">
       <span
         className="grid size-6 place-items-center rounded-full text-xs font-semibold tabular-nums"
         style={{ background: stop.local.tint, color: stop.local.ink, boxShadow: `0 0 0 3px var(--card), 0 0 0 4px ${stop.local.tint}` }}
@@ -171,7 +194,7 @@ function StopCard({ stop, giro }: { stop: ItineraryStop; giro: Giro }) {
             type="button"
             aria-label={`Togli ${stop.name} dall’itinerario`}
             onClick={() => giro.remove(stop.id)}
-            className="mil-press relative -mt-1 -mr-1 grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-muted text-muted-foreground select-none before:absolute before:-inset-1"
+            className="mil-press relative -mt-1 -mr-1 grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-muted text-muted-foreground select-none before:absolute before:-inset-1 print:hidden"
           >
             <X aria-hidden="true" className="size-4" />
           </button>

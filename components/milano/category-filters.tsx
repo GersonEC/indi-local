@@ -11,12 +11,15 @@ import { CATEGORIES, type CategoryId } from "./filters";
  * being looked at, and one with none is left out of reach.
  */
 export function CategoryFilters({
+  options,
   chosen,
   counts,
   shown,
   onToggle,
   onClear,
 }: {
+  /** The categories the city has places in. */
+  options: readonly CategoryId[];
   chosen: CategoryId[];
   counts: Record<CategoryId, number>;
   /** How many places the map shows with the filters on. */
@@ -30,13 +33,13 @@ export function CategoryFilters({
   }
 
   return (
-    <div className="mt-1 flex items-center gap-2 border-t border-border pt-2">
+    <div className="mt-1 flex items-center gap-2 border-t border-border pt-2 max-md:pt-1.5">
       <ul
         aria-label="Filtra i posti"
         onWheel={handleWheel}
         className="mil-rail mil-rail-quiet -my-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto overscroll-x-contain py-1"
       >
-        {CATEGORIES.map(({ id, label }) => {
+        {CATEGORIES.filter(({ id }) => options.includes(id)).map(({ id, label }) => {
           const on = chosen.includes(id);
           const empty = counts[id] === 0 && !on;
           return (
@@ -47,7 +50,7 @@ export function CategoryFilters({
                 disabled={empty}
                 onClick={() => onToggle(id)}
                 className={cn(
-                  "mil-press inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap select-none disabled:cursor-default disabled:opacity-40",
+                  "mil-press inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap select-none disabled:cursor-default disabled:opacity-40 max-md:h-8 max-md:gap-1 max-md:px-3 max-md:text-[13px]",
                   on ? "bg-foreground text-background" : "bg-muted text-foreground hover:bg-muted/70",
                 )}
               >
@@ -63,7 +66,7 @@ export function CategoryFilters({
           type="button"
           onClick={onClear}
           aria-label="Togli i filtri"
-          className="mil-press inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border px-3 text-sm font-medium whitespace-nowrap select-none"
+          className="mil-press inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border px-3 text-sm font-medium whitespace-nowrap select-none max-md:h-8 max-md:text-[13px]"
         >
           <X aria-hidden="true" className="size-3.5" />
           <span className="tabular-nums">{shown}</span> posti

@@ -1,3 +1,5 @@
+import { TYPE_LABEL, destinations, localsOf, priceLabel } from "@/components/destinations/catalog";
+import { cityData } from "./city-data";
 import { creators, type Place, type Video } from "./milano";
 
 export type LevelId = "tranquillo" | "curioso" | "selvaggio";
@@ -49,15 +51,19 @@ export type Experience = {
 
 export type Profile = {
   id: string;
+  /** The slug of the city or destination the local belongs to. */
+  city: string;
   name: string;
   g: "f" | "m";
   hue: number;
   theme: string;
   area: string;
-  years: number;
+  years: number | null;
+  /** What kind of guide they are, when it is more than a local: "Guida certificata". */
+  role?: string;
   languages: string[];
   bio: string;
-  secret: string;
+  secret: string | null;
   verified: boolean;
   metInPerson: boolean;
   meetings: number;
@@ -68,6 +74,8 @@ export type Profile = {
   experiences: Experience[];
   hourly: number | null;
   day: number | null;
+  /** A meeting at a set length and price, for locals who are not booked by the hour or the day. */
+  meet?: { title: string; price: string; hint: string };
   availability: string;
   photo: string | null;
   videos: Video[];
@@ -123,7 +131,7 @@ export function languageList(list: string[]) {
     Español: "spagnolo",
     Português: "portoghese",
   };
-  const words = list.map((item) => names[item] ?? item);
+  const words = list.map((item) => names[item] ?? item.toLowerCase());
   if (words.length < 2) return words.join("");
   return `${words.slice(0, -1).join(", ")} e ${words[words.length - 1]}`;
 }
@@ -132,6 +140,7 @@ export type TimeOption = { id: string; title: string; price: string; hint: strin
 
 export function timeOptions(p: Profile): TimeOption[] {
   const options: TimeOption[] = [];
+  if (p.meet) options.push({ id: "meet", ...p.meet });
   if (p.hourly) options.push({ id: "hours", title: "Qualche ora insieme", price: `${euro(p.hourly)} all’ora`, hint: "Minimo due ore" });
   if (p.day) options.push({ id: "day", title: "Una giornata intera", price: euro(p.day), hint: "Dalle 10 a dopo cena" });
   for (const exp of p.experiences) {
@@ -146,6 +155,7 @@ export function timeOptions(p: Profile): TimeOption[] {
 }
 
 export function fromPrice(p: Profile) {
+  if (p.meet) return p.meet.price;
   if (p.hourly) return `Da ${euro(p.hourly)} all’ora`;
   if (p.day) return `${euro(p.day)} la giornata`;
   return "Prezzo da concordare";
@@ -153,6 +163,7 @@ export function fromPrice(p: Profile) {
 
 const erica: Profile = {
   id: "erica",
+  city: "milano",
   name: "Erica",
   g: "f",
   hue: 340,
@@ -322,6 +333,7 @@ const erica: Profile = {
 
 const sabrina: Profile = {
   id: "sabrina",
+  city: "milano",
   name: "Sabrina",
   g: "f",
   hue: 75,
@@ -450,6 +462,7 @@ const sabrina: Profile = {
 
 const christian: Profile = {
   id: "christian",
+  city: "milano",
   name: "Christian",
   g: "m",
   hue: 250,
@@ -517,6 +530,7 @@ const christian: Profile = {
 
 const fabiana: Profile = {
   id: "fabiana",
+  city: "milano",
   name: "Fabiana",
   g: "f",
   hue: 150,
@@ -605,6 +619,7 @@ const fabiana: Profile = {
 
 const iris: Profile = {
   id: "iris",
+  city: "milano",
   name: "Iris",
   g: "f",
   hue: 30,
@@ -708,8 +723,59 @@ const iris: Profile = {
   videos: placesOf("iris").videos,
 };
 
+/** The guides the Milano assistant knows. */
 export const profiles: Profile[] = [iris, fabiana, sabrina, christian, erica];
 
+/** Not in the destination data, which the copy needs for "Nuova su INDI" or "Nuovo su INDI". */
+const GENDER: Record<string, Profile["g"]> = {
+  "jp-kenji": "m",
+  "kr-junho": "m",
+  "vn-minh": "m",
+  "pe-mateo": "m",
+};
+
+/** The destination locals, on the same profile page as Milano's: what their data says, and no more. */
+const destinationProfiles: Profile[] = destinations.flatMap((destination) => {
+  const city = cityData(destination.id);
+  return localsOf(destination.id).flatMap((local): Profile[] => {
+    const creator = city?.creators.find((item) => item.id === local.id);
+    if (!creator) return [];
+    return [
+      {
+        id: local.id,
+        city: destination.id,
+        name: local.name,
+        g: GENDER[local.id] ?? "f",
+        hue: creator.hue,
+        theme: creator.theme,
+        area: local.city,
+        years: null,
+        role: local.type === "local" ? undefined : TYPE_LABEL[local.type],
+        languages: local.languages,
+        bio: local.bio,
+        secret: null,
+        verified: false,
+        metInPerson: false,
+        meetings: 0,
+        responds: null,
+        counts: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+        reviews: [],
+        levels: { tranquillo: null, curioso: null, selvaggio: null },
+        experiences: [],
+        hourly: null,
+        day: null,
+        meet: { title: `Un incontro di ${local.meetDuration}`, price: priceLabel(local), hint: `A ${local.city}` },
+        availability: `Incontri di ${local.meetDuration}`,
+        photo: creator.photo,
+        videos: creator.videos,
+      },
+    ];
+  });
+});
+
 export function profileById(id: string) {
-  return profiles.find((profile) => profile.id === id);
+  return profiles.find((profile) => profile.id === id) ?? destinationProfiles.find((profile) => profile.id === id);
 }
+
+/** Every local with a profile page, on every map. */
+export const allProfiles: Profile[] = [...profiles, ...destinationProfiles];

@@ -105,6 +105,7 @@ export function VerifiedInline({ p }: { p: Profile }) {
 export function FeaturedQuote({ p }: { p: Profile }) {
   const review = p.reviews.find((item) => item.featured);
   if (!review) {
+    if (!p.secret) return null;
     return (
       <figure className="border-l-2 border-primary pl-5">
         <blockquote className="text-lg leading-snug font-medium text-pretty">“{p.secret}”</blockquote>

@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/milano", destination: "/cities/milano", permanent: false },
       { source: "/milano/:local", destination: "/cities/milano/:local", permanent: false },
+      { source: "/cities/milano/itinerary-1", destination: "/cities/milano/itinerario", permanent: true },
     ];
   },
   turbopack: {

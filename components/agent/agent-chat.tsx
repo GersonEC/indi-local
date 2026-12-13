@@ -35,6 +35,8 @@ const ECHO_WINDOW_MS = 5_000;
 const EMPTY_MESSAGES: ChatMessage[] = [];
 
 type AgentChatProps = {
+  /** The slug of the map the chat is on: its tools only see that map's places and guides. */
+  city: string;
   /**
    * The visitor asked to see a place on the map. The chat has already
    * minimized itself by the time this runs.
@@ -66,6 +68,7 @@ type AgentChatProps = {
  * can minimize it again and point at the map.
  */
 export function AgentChat({
+  city,
   onViewOnMap,
   onShowGuide,
   raised = false,
@@ -128,6 +131,7 @@ export function AgentChat({
   const searchPlacesTool = useCallback(
     async (parameters: { query?: string; local?: string; limit?: number }) => {
       const places = searchPlaces({
+        city,
         query: parameters?.query,
         local: parameters?.local,
         limit: parameters?.limit,
@@ -158,7 +162,7 @@ export function AgentChat({
         })),
       });
     },
-    [],
+    [city],
   );
 
   /**
@@ -168,6 +172,7 @@ export function AgentChat({
   const searchGuidesTool = useCallback(
     async (parameters: { query?: string; limit?: number }) => {
       const guides = searchGuides({
+        city,
         query: parameters?.query,
         limit: parameters?.limit,
       });
@@ -201,7 +206,7 @@ export function AgentChat({
         })),
       });
     },
-    [],
+    [city],
   );
 
   const planRef = useRef(onPlan);
@@ -234,6 +239,7 @@ export function AgentChat({
     }) => {
       const saved = await getSavedPreferences();
       const plan = buildPlan(
+        city,
         {
           interests: parameters?.interests,
           days:
@@ -300,7 +306,7 @@ export function AgentChat({
         })),
       });
     },
-    [getSavedPreferences],
+    [city, getSavedPreferences],
   );
 
   // The map moves its own panel aside while the chat is open.

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { creators, type Creator, type Place } from "./milano";
+import { cityData, everyone } from "./city-data";
+import type { Creator, Place } from "./milano";
 import { profileById, type LevelId } from "./profiles";
 
 export type Stop = { id: string; name: string; tagline: string | null; lat: number; lng: number; localId: string };
@@ -27,7 +28,7 @@ export function sameStops(a: Stop[], b: Stop[]): boolean {
 }
 
 export function localOf(id: string): Creator {
-  return creators.find((item) => item.id === id) ?? creators[0];
+  return everyone.find((item) => item.id === id) ?? everyone[0];
 }
 
 export function stopOf(localId: string, place: Place): Stop {
@@ -39,20 +40,46 @@ export function percorsoStops(localId: string, level: LevelId): Stop[] {
   return stops.map((s) => ({ id: s.id, name: s.name, tagline: s.tagline, lat: s.lat, lng: s.lng, localId }));
 }
 
-const KEY = "indi:milano:itinerario";
-const PREVIOUS_KEY = "indi:milano:itinerario:precedente";
 const EMPTY: Stop[] = [];
-const listeners = new Set<() => void>();
-let cache: { raw: string | null; stops: Stop[] } = { raw: null, stops: EMPTY };
-let previousCache: { raw: string | null; stops: Stop[] } = { raw: null, stops: EMPTY };
 
-function parse(raw: string | null): Stop[] {
+type Saved = { raw: string | null; stops: Stop[] };
+
+/** Each map keeps its own itinerary, and the one it replaced, in local storage. */
+type Store = {
+  key: string;
+  previousKey: string;
+  creators: Creator[];
+  current: Saved;
+  previous: Saved;
+  listeners: Set<() => void>;
+};
+
+const stores = new Map<string, Store>();
+
+function storeFor(city: string): Store {
+  let store = stores.get(city);
+  if (!store) {
+    const key = `indi:${city}:itinerario`;
+    store = {
+      key,
+      previousKey: `${key}:precedente`,
+      creators: cityData(city)?.creators ?? [],
+      current: { raw: null, stops: EMPTY },
+      previous: { raw: null, stops: EMPTY },
+      listeners: new Set(),
+    };
+    stores.set(city, store);
+  }
+  return store;
+}
+
+function parse(store: Store, raw: string | null): Stop[] {
   if (!raw) return EMPTY;
   try {
     const saved: unknown = JSON.parse(raw);
     if (!Array.isArray(saved)) return EMPTY;
     return saved.flatMap((item) => {
-      const local = creators.find((c) => c.id === item?.localId);
+      const local = store.creators.find((c) => c.id === item?.localId);
       const place = local?.places.find((p) => p.id === item?.id);
       return local && place ? [stopOf(local.id, place)] : [];
     });
@@ -61,81 +88,80 @@ function parse(raw: string | null): Stop[] {
   }
 }
 
-function read(): Stop[] {
-  let raw = cache.raw;
+function load(store: Store, which: "current" | "previous"): Stop[] {
+  const key = which === "current" ? store.key : store.previousKey;
+  let raw = store[which].raw;
   try {
-    raw = window.localStorage.getItem(KEY);
+    raw = window.localStorage.getItem(key);
   } catch {}
-  if (raw !== cache.raw) cache = { raw, stops: parse(raw) };
-  return cache.stops;
+  if (raw !== store[which].raw) store[which] = { raw, stops: parse(store, raw) };
+  return store[which].stops;
 }
 
-function readPrevious(): Stop[] {
-  let raw = previousCache.raw;
-  try {
-    raw = window.localStorage.getItem(PREVIOUS_KEY);
-  } catch {}
-  if (raw !== previousCache.raw) previousCache = { raw, stops: parse(raw) };
-  return previousCache.stops;
-}
-
-function writePrevious(stops: Stop[]) {
+function save(store: Store, which: "current" | "previous", stops: Stop[]) {
   const raw = JSON.stringify(stops.map((s) => ({ id: s.id, localId: s.localId })));
   try {
-    window.localStorage.setItem(PREVIOUS_KEY, raw);
+    window.localStorage.setItem(which === "current" ? store.key : store.previousKey, raw);
   } catch {}
-  previousCache = { raw, stops };
+  store[which] = { raw, stops };
+  if (which === "current") store.listeners.forEach((listener) => listener());
 }
 
-function write(stops: Stop[]) {
-  const raw = JSON.stringify(stops.map((s) => ({ id: s.id, localId: s.localId })));
-  try {
-    window.localStorage.setItem(KEY, raw);
-  } catch {}
-  cache = { raw, stops };
-  listeners.forEach((listener) => listener());
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === KEY || event.key === PREVIOUS_KEY) listener();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-
-export function useGiro(): Giro {
+/** The visitor's itinerary on the map of `city`. */
+export function useGiro(city: string): Giro {
+  const store = storeFor(city);
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      store.listeners.add(listener);
+      const onStorage = (event: StorageEvent) => {
+        if (event.key === store.key || event.key === store.previousKey) listener();
+      };
+      window.addEventListener("storage", onStorage);
+      return () => {
+        store.listeners.delete(listener);
+        window.removeEventListener("storage", onStorage);
+      };
+    },
+    [store],
+  );
+  const read = useCallback(() => load(store, "current"), [store]);
+  const readPrevious = useCallback(() => load(store, "previous"), [store]);
   const saved = useSyncExternalStore(subscribe, read, () => null);
   const previous = useSyncExternalStore(subscribe, readPrevious, () => null) ?? EMPTY;
   const stops = saved ?? EMPTY;
   const has = useCallback((id: string) => stops.some((s) => s.id === id), [stops]);
-  const toggle = useCallback((stop: Stop) => {
-    const list = read();
-    write(list.some((s) => s.id === stop.id) ? list.filter((s) => s.id !== stop.id) : [...list, stop]);
-  }, []);
-  const addMany = useCallback((next: Stop[]) => {
-    const list = read();
-    write([...list, ...next.filter((n) => !list.some((s) => s.id === n.id))]);
-  }, []);
-  const replaceAll = useCallback((next: Stop[]) => {
-    const current = read();
-    const unique = next.filter((stop, i) => next.findIndex((other) => other.id === stop.id) === i);
-    // What was there is kept, so the visitor can get it back.
-    if (current.length > 0 && !sameStops(current, unique)) writePrevious(current);
-    write(unique);
-  }, []);
+  const toggle = useCallback(
+    (stop: Stop) => {
+      const list = read();
+      save(store, "current", list.some((s) => s.id === stop.id) ? list.filter((s) => s.id !== stop.id) : [...list, stop]);
+    },
+    [store, read],
+  );
+  const addMany = useCallback(
+    (next: Stop[]) => {
+      const list = read();
+      save(store, "current", [...list, ...next.filter((n) => !list.some((s) => s.id === n.id))]);
+    },
+    [store, read],
+  );
+  const replaceAll = useCallback(
+    (next: Stop[]) => {
+      const current = read();
+      const unique = next.filter((stop, i) => next.findIndex((other) => other.id === stop.id) === i);
+      // What was there is kept, so the visitor can get it back.
+      if (current.length > 0 && !sameStops(current, unique)) save(store, "previous", current);
+      save(store, "current", unique);
+    },
+    [store, read],
+  );
   const swapWithPrevious = useCallback(() => {
     const current = read();
     const before = readPrevious();
-    writePrevious(current);
-    write(before);
-  }, []);
-  const remove = useCallback((id: string) => write(read().filter((s) => s.id !== id)), []);
-  const clear = useCallback(() => write(EMPTY), []);
+    save(store, "previous", current);
+    save(store, "current", before);
+  }, [store, read, readPrevious]);
+  const remove = useCallback((id: string) => save(store, "current", read().filter((s) => s.id !== id)), [store, read]);
+  const clear = useCallback(() => save(store, "current", EMPTY), [store]);
   return useMemo(
     () => ({ stops, ready: saved !== null, has, toggle, addMany, replaceAll, previous, swapWithPrevious, remove, clear }),
     [stops, saved, has, toggle, addMany, replaceAll, previous, swapWithPrevious, remove, clear],

@@ -1,4 +1,4 @@
-import { destinationById, itineraryHref } from "@/components/destinations/catalog";
+import { destinationById } from "@/components/destinations/catalog";
 import { planTrip, prefsFromAnswers } from "@/components/destinations/plan";
 import { tripById } from "@/components/destinations/trips";
 
@@ -43,12 +43,24 @@ export function tripCityName(answers: { city?: string }) {
   return tripCity(answers)?.name ?? CITY;
 }
 
-/** Where the questionnaire leads: an open city's map, or a destination's itinerary. Closed cities lead nowhere yet. */
+/** The map of the city or destination picked. Closed cities lead nowhere yet. */
 export function tripMapHref(answers: { city?: string }) {
   const trip = tripCity(answers);
-  if (!trip?.live) return null;
-  const destination = destinationById(trip.id);
-  return destination ? itineraryHref(destination) : `/cities/${trip.id}`;
+  return trip?.live ? `/cities/${trip.id}` : null;
+}
+
+/** On a city map, `?assistant=itinerary` shows the itinerary proposed for the visitor. */
+export const ITINERARY_PARAM = "assistant";
+
+/**
+ * Where the questionnaire leads: the map, with the itinerary the AI proposes
+ * from these answers already on it. The same parameter works for Milano, where
+ * the assistant plans it, and for the destinations, which plan it from their
+ * own points.
+ */
+export function tripItineraryHref(answers: { city?: string }) {
+  const href = tripMapHref(answers);
+  return href ? `${href}?${ITINERARY_PARAM}=itinerary` : null;
 }
 
 export const DAYS = [
@@ -358,7 +370,7 @@ export function stepMeta(step: StepId, answers: Answers) {
       return {
         title: "Il primo tratto è questo.",
         lede: destinationById(answers.city)
-          ? `Il resto è nel tuo itinerario per ${tripCityName(answers)}, giorno per giorno.`
+          ? `Il resto è sulla mappa di ${tripCityName(answers)}, giorno per giorno.`
           : `Il resto lo trovi sulla mappa, tra i posti scelti da chi vive a ${tripCityName(answers)}.`,
       };
     case "bridge":

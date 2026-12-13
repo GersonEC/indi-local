@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { fromPrice, g, languageList, timeOptions, type Profile } from "./profiles";
+import { cityData, cityHref } from "./city-data";
+import { LEVELS, fromPrice, g, languageList, timeOptions, type Profile } from "./profiles";
 import {
   ExperienceList,
   FeaturedQuote,
@@ -34,6 +35,9 @@ export function LocalProfile({ p }: { p: Profile }) {
   const options = timeOptions(p);
   const [choice, setChoice] = useState(options[0]?.id ?? "");
   const [level, setLevel] = useLevel(p);
+  const cityName = cityData(p.city)?.name ?? "";
+  const hasLevels = LEVELS.some((item) => p.levels[item.id]);
+  const hasQuote = Boolean(p.secret) || p.reviews.some((review) => review.featured);
 
   function ask(id: string) {
     setChoice(id);
@@ -44,17 +48,19 @@ export function LocalProfile({ p }: { p: Profile }) {
   return (
     <div className="mx-auto w-full max-w-[72rem] px-5 pt-4 pb-32 md:pb-20">
       <Link
-        href="/cities/milano"
+        href={cityHref(p.city)}
         className="mil-press -ml-2 inline-flex h-11 items-center gap-1 rounded-full pr-4 pl-2 text-sm font-medium text-muted-foreground"
       >
-        <ChevronLeft aria-hidden="true" className="size-4" />I locals di Milano
+        <ChevronLeft aria-hidden="true" className="size-4" />I locals di {cityName}
       </Link>
 
       <section className="mil-in mt-4 grid gap-8 md:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] md:items-end md:gap-14">
         <IntroMedia p={p} className="aspect-[4/5] w-full" />
         <div className="min-w-0 md:pb-2">
           <span className={eyebrow}>
-            Milano · {p.area} · qui da {p.years} anni
+            {cityName} · {p.area}
+            {p.role ? ` · ${p.role}` : null}
+            {p.years ? ` · qui da ${p.years} anni` : null}
           </span>
           <h1 className="mt-3 text-5xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance break-words">{p.name}</h1>
           <p className="mt-2 text-lg leading-snug text-muted-foreground">«{p.theme}»</p>
@@ -64,16 +70,20 @@ export function LocalProfile({ p }: { p: Profile }) {
             <span className="text-sm">Parla {languageList(p.languages)}</span>
           </div>
           <p className="mt-6 max-w-[60ch] text-base leading-relaxed text-pretty">{p.bio}</p>
-          <div className="mt-8 max-w-[60ch]">
-            <FeaturedQuote p={p} />
-          </div>
+          {hasQuote ? (
+            <div className="mt-8 max-w-[60ch]">
+              <FeaturedQuote p={p} />
+            </div>
+          ) : null}
           <div className="mt-8 flex flex-wrap gap-3">
             <a href="#prenota" className={primaryButton}>
               Passa del tempo con {p.name}
             </a>
-            <a href="#percorsi" className={quietButton}>
-              I suoi percorsi
-            </a>
+            {hasLevels ? (
+              <a href="#percorsi" className={quietButton}>
+                I suoi percorsi
+              </a>
+            ) : null}
           </div>
         </div>
       </section>
@@ -90,18 +100,20 @@ export function LocalProfile({ p }: { p: Profile }) {
             </div>
           </section>
 
-          <section id="percorsi" aria-labelledby="percorsi-title" className="scroll-mt-28">
-            <SectionTitle id="percorsi-title">I percorsi di {p.name}</SectionTitle>
-            <p className="mt-1.5 max-w-[60ch] text-sm leading-normal text-pretty text-muted-foreground">
-              Tre modi di girare la sua Milano, da tranquillo a selvaggio.
-            </p>
-            <div className="mt-6 max-w-[34rem]">
-              <LevelSwitch p={p} value={level} onChange={setLevel} />
-            </div>
-            <div className="mt-8 max-w-[40rem]">
-              <LevelPanel p={p} level={level} />
-            </div>
-          </section>
+          {hasLevels ? (
+            <section id="percorsi" aria-labelledby="percorsi-title" className="scroll-mt-28">
+              <SectionTitle id="percorsi-title">I percorsi di {p.name}</SectionTitle>
+              <p className="mt-1.5 max-w-[60ch] text-sm leading-normal text-pretty text-muted-foreground">
+                Tre modi di girare la sua {cityName}, da tranquillo a selvaggio.
+              </p>
+              <div className="mt-6 max-w-[34rem]">
+                <LevelSwitch p={p} value={level} onChange={setLevel} />
+              </div>
+              <div className="mt-8 max-w-[40rem]">
+                <LevelPanel p={p} level={level} />
+              </div>
+            </section>
+          ) : null}
 
           <section aria-labelledby="recensioni" className="scroll-mt-28">
             <SectionTitle id="recensioni">Chi {g(p, "l’ha incontrata", "l’ha incontrato")}</SectionTitle>

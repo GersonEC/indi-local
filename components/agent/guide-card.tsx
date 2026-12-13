@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { BadgeCheck, MapPin, Star } from "lucide-react";
+import { cityData } from "@/components/milano/city-data";
 import { localOf } from "@/components/milano/giro";
 import type { GuideHit } from "@/components/milano/search";
 
@@ -64,7 +65,8 @@ export function GuideCard({ guide, onShowGuide }: GuideCardProps) {
             ) : (
               "No rating yet · "
             )}
-            {guide.area} · {guide.years} yrs in Milano
+            {guide.area}
+            {guide.years ? ` · ${guide.years} yrs in ${cityData(guide.city)?.name ?? ""}` : null}
           </p>
         </div>
       </div>
@@ -81,7 +83,7 @@ export function GuideCard({ guide, onShowGuide }: GuideCardProps) {
           Show on map
         </button>
         <Link
-          href={`/cities/milano/${guide.id}`}
+          href={`/cities/${guide.city}/${guide.id}`}
           target="_blank"
           rel="noopener"
           className="inline-flex h-10 items-center rounded-full bg-muted px-4 text-sm font-semibold text-foreground transition-[transform,background-color] duration-150 select-none hover:bg-muted/70 active:scale-[0.97] motion-reduce:transition-none"

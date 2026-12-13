@@ -1,5 +1,5 @@
 import { INTEREST_INFO } from "./preferences";
-import { creators } from "./milano";
+import { everyone } from "./city-data";
 
 /**
  * The ways to filter the places on the map. They are the interests from
@@ -47,10 +47,21 @@ function wordsOf(text: string): Set<string> {
 
 const CATEGORY_WORDS = new Map(CATEGORIES.map(({ id }) => [id, [...wordsOf(WORDS[id])]]));
 
+/** The destinations tag their places; their tags map onto these categories. */
+const OF_KIND: Record<string, CategoryId> = {
+  cibo: "food",
+  vita_notturna: "nightlife",
+  cultura: "art",
+  natura: "nature",
+  posti_nascosti: "villages",
+  fotografia: "photo",
+};
+
 /** The categories each place falls under, by place id. */
 const OF_PLACE = new Map<string, Set<CategoryId>>(
-  creators.flatMap((local) =>
+  everyone.flatMap((local) =>
     local.places.map((place): [string, Set<CategoryId>] => {
+      if (place.kinds) return [place.id, new Set(place.kinds.flatMap((kind) => (OF_KIND[kind] ? [OF_KIND[kind]] : [])))];
       const words = wordsOf(`${place.name} ${place.tagline ?? ""} ${place.body}`);
       const found = CATEGORIES.filter(({ id }) => CATEGORY_WORDS.get(id)!.some((word) => words.has(word)));
       return [place.id, new Set(found.map(({ id }) => id))];

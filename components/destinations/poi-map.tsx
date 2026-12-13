@@ -97,6 +97,7 @@ function popupFor(pin: PoiPin, onOpenLocal: (href: string) => void) {
 export function PoiMap({
   destination,
   pins,
+  plan,
   frame,
   padding,
   focus,
@@ -106,6 +107,8 @@ export function PoiMap({
 }: {
   destination: Destination;
   pins: PoiPin[];
+  /** An itinerary, day by day: its points are numbered in order and joined by a route, the other pins step back. */
+  plan?: Poi[][] | null;
   /** The map reframes only when the key changes. Without points it shows the destination's own center and zoom. */
   frame: { key: string; pois?: Poi[] };
   padding: (width: number) => MapPadding;
@@ -182,12 +185,44 @@ export function PoiMap({
     markers.current.clear();
     const pad = paddingRef.current(el.current?.clientWidth ?? 1024);
 
+    const days = (plan ?? []).filter((day) => day.length > 0);
+    const numbers = new Map(days.flat().map((poi, i) => [poi.id, i + 1]));
+    // From the last stop of one day to the first of the next: the travel between them.
+    for (let d = 1; d < days.length; d++) {
+      const from = days[d - 1][days[d - 1].length - 1];
+      L.polyline([latLng(from.coords), latLng(days[d][0].coords)], {
+        className: "mil-route-plan mil-route-link",
+        weight: 3,
+        lineCap: "round",
+        interactive: false,
+      }).addTo(group);
+    }
+    for (const day of days) {
+      if (day.length < 2) continue;
+      const line = L.polyline(
+        day.map((poi) => latLng(poi.coords)),
+        { className: "mil-route-plan", weight: 4, lineCap: "round", lineJoin: "round", interactive: false },
+      ).addTo(group);
+      const path = line.getElement() as SVGElement | undefined;
+      if (path) {
+        path.setAttribute("pathLength", "1");
+        // Drawn once the numbered pins are down, and only the first time.
+        if (fresh) {
+          path.setAttribute("data-draw", "");
+          path.style.setProperty("--route-delay", `${Math.min(numbers.size, 16) * 90 + 300}ms`);
+        }
+      }
+    }
+
     pins.forEach((pin, i) => {
       const focused = pin.poi.id === focusId;
-      const html = pin.local
-        ? `<span class="dst-pin dst-pin-face" ${fresh ? "data-drop" : ""} data-focus="${focused}" style="--i:${i}"><img src="${avatarOf(pin.local)}" alt="" width="34" height="34"></span>`
-        : `<span class="dst-pin dst-pin-dot" ${fresh ? "data-drop" : ""} data-focus="${focused}" style="--pin-bg:${look.ink};--i:${i}"></span>`;
-      const size = pin.local ? 40 : 24;
+      const number = numbers.get(pin.poi.id);
+      const html = number
+        ? `<span class="dst-pin dst-pin-num" ${fresh ? "data-plan-in" : ""} data-focus="${focused}" style="--pin-ring:${look.tint};--n:${number - 1}">${number}</span>`
+        : pin.local
+          ? `<span class="dst-pin dst-pin-face" ${fresh ? "data-drop" : ""} data-focus="${focused}" style="--i:${i}"><img src="${avatarOf(pin.local)}" alt="" width="34" height="34"></span>`
+          : `<span class="dst-pin dst-pin-dot" ${fresh ? "data-drop" : ""} data-focus="${focused}" style="--pin-bg:${look.ink};--i:${i}"></span>`;
+      const size = number ? 36 : pin.local ? 40 : 24;
       const icon = L.divIcon({
         className: "dst-pin-icon",
         iconSize: [size, size],
@@ -197,10 +232,14 @@ export function PoiMap({
       });
       const marker = L.marker(latLng(pin.poi.coords), {
         icon,
-        title: pin.local ? `${pin.poi.name} · consigliato da ${pin.local.name}` : pin.poi.name,
+        title: number
+          ? `Tappa ${number}: ${pin.poi.name}`
+          : pin.local
+            ? `${pin.poi.name} · consigliato da ${pin.local.name}`
+            : pin.poi.name,
         alt: pin.poi.name,
         riseOnHover: true,
-        zIndexOffset: focused ? 2000 : pin.local ? 500 : 0,
+        zIndexOffset: focused ? 2000 : number ? 1500 : pin.local ? 500 : 0,
       })
         .bindPopup(() => popupFor(pin, (href) => openLocalRef.current(href)), {
           closeButton: true,
@@ -211,6 +250,8 @@ export function PoiMap({
           autoPanPaddingBottomRight: pad.bottomRight,
         })
         .addTo(group);
+      // Otherwise a numbered pin is read out as just its number.
+      if (number) marker.getElement()?.setAttribute("aria-label", `Tappa ${number}: ${pin.poi.name}`);
       markers.current.set(pin.poi.id, marker);
     });
 
@@ -231,7 +272,7 @@ export function PoiMap({
     const shift = L.point((pad.topLeft[0] - pad.bottomRight[0]) / 2, (pad.topLeft[1] - pad.bottomRight[1]) / 2);
     const center = m.unproject(m.project(latLng(destination.map.center), zoom).subtract(shift), zoom);
     m.setView(center, zoom, { animate });
-  }, [L, pins, frame, focusId, destination, look.ink]);
+  }, [L, pins, plan, frame, focusId, destination, look.ink, look.tint]);
 
   useEffect(() => {
     const m = map.current;
@@ -259,6 +300,7 @@ export function PoiMap({
       ref={el}
       role="region"
       aria-label={`Mappa: ${destination.name}`}
+      data-plan={plan?.length ? "" : undefined}
       className={cn("mil-citymap dst-map isolate bg-muted", className)}
     />
   );

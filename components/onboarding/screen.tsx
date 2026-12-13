@@ -12,14 +12,12 @@ import {
   type RefObject,
 } from "react";
 import Link from "next/link";
-import { tripPreferences } from "@/components/milano/preferences";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
-import { destinationById } from "@/components/destinations/catalog";
 import { track } from "@/lib/track";
 import { cn } from "@/lib/utils";
 import {
@@ -50,7 +48,7 @@ import {
   stepMeta,
   toggleItem,
   tripCityName,
-  tripMapHref,
+  tripItineraryHref,
   tripStops,
 } from "./copy";
 import { CityField } from "./city-field";
@@ -354,38 +352,23 @@ function Actions({
   );
 }
 
-function OpenCities({ answers, variant = "default" }: { answers: Answers; variant?: "default" | "outline" }) {
-  const href = tripMapHref(answers);
-  const label = !href
-    ? "Scegli la città"
-    : destinationById(answers.city)
-      ? `Vedi il tuo itinerario per ${tripCityName(answers)}`
-      : `Apri la mappa di ${tripCityName(answers)}`;
-  return (
-    <Button asChild variant={variant} className={variant === "outline" ? secondaryBtn : primaryBtn}>
-      <Link href={href ?? "/cities"}>{label}</Link>
-    </Button>
-  );
-}
-
-/**
- * The way out of onboarding. A visitor who gave interests gets the main button
- * to have the assistant plan their itinerary from the passport; the cities
- * list stays one tap away. Without interests it is just the cities list.
- */
-function FinishButtons({ answers }: { answers: Answers }) {
-  const href = tripMapHref(answers);
-  if (!href || !tripPreferences(answers)) return <OpenCities answers={answers} />;
-  return (
-    <div className="grid gap-2">
+/** The way out of onboarding: the city map, with the itinerary the AI proposes from the passport on it. */
+function FinishButton({ answers }: { answers: Answers }) {
+  const href = tripItineraryHref(answers);
+  if (!href) {
+    return (
       <Button asChild className={primaryBtn}>
-        <Link href={`${href}?assistant=itinerary`}>
-          <Sparkles aria-hidden="true" className="size-4" />
-          Create your itinerary with AI
-        </Link>
+        <Link href="/cities">Scegli la città</Link>
       </Button>
-      <OpenCities answers={answers} variant="outline" />
-    </div>
+    );
+  }
+  return (
+    <Button asChild className={primaryBtn}>
+      <Link href={href}>
+        <Sparkles aria-hidden="true" className="size-4" />
+        Vedi itinerario
+      </Link>
+    </Button>
   );
 }
 
@@ -862,7 +845,7 @@ function StepActions({ flow }: { flow: Onboarding }) {
     return (
       <div className="-mx-5 mt-8 border-t border-border bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {flow.index === flow.steps.length - 1 ? (
-          <FinishButtons answers={flow.answers} />
+          <FinishButton answers={flow.answers} />
         ) : (
           <Button type="submit" className={primaryBtn}>
             Adesso la tua città
@@ -880,7 +863,7 @@ function StepActions({ flow }: { flow: Onboarding }) {
   if (flow.step === "ready" || flow.step === "bye") {
     return (
       <div className="mt-6">
-        <FinishButtons answers={flow.answers} />
+        <FinishButton answers={flow.answers} />
         <div className="mt-1 flex items-center justify-between">
           <Button type="button" variant="ghost" className={textBtn} onClick={flow.back}>
             Indietro

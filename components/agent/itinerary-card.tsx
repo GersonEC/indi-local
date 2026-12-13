@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { Check, Plus } from "lucide-react";
 import { PlaceCard } from "@/components/agent/place-card";
+import { itineraryHref } from "@/components/milano/city-data";
 import { sameStops, useGiro } from "@/components/milano/giro";
-import { ITINERARY_HREF } from "@/components/milano/itinerary";
 import { joinList } from "@/components/milano/preferences";
 import type { Plan, Slot, Travel } from "@/components/milano/plan";
 import { cn } from "@/lib/utils";
@@ -46,7 +46,7 @@ function intro(plan: Plan): string {
  * it was chosen, day by day, with buttons to add them to the visitor's itinerary or to replace it.
  */
 export function ItineraryCard({ plan, onViewOnMap, onViewItinerary }: ItineraryCardProps) {
-  const giro = useGiro();
+  const giro = useGiro(plan.city);
   const planStops = plan.stops.map(({ stop }) => stop);
   // The plan is the visitor's itinerary once it holds exactly these places, and
   // part of it once they have all been added to what was there.
@@ -94,7 +94,7 @@ export function ItineraryCard({ plan, onViewOnMap, onViewItinerary }: ItineraryC
               {same ? "This is your itinerary" : "Added to your itinerary"}
             </span>
             <Link
-              href={ITINERARY_HREF}
+              href={itineraryHref(plan.city)}
               onClick={onViewItinerary}
               className="inline-flex h-10 items-center rounded-full bg-foreground px-4 text-sm font-semibold text-background transition-[transform,background-color] duration-150 select-none hover:bg-foreground/85 active:scale-[0.97] motion-reduce:transition-none"
             >

@@ -208,6 +208,23 @@
   }
 }
 
+/* The video player over the blurred page */
+
+dialog:has(.mil-stage)[open]::backdrop {
+  animation: mil-fade 240ms ease-out;
+}
+
+.mil-stage {
+  animation: mil-stage-in 320ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes mil-stage-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
 .mil-sticker:focus-visible {
   outline: 2px solid var(--foreground);
   outline-offset: 3px;
@@ -544,6 +561,12 @@
     }
   }
 
+  @keyframes mil-stage-in {
+    from {
+      opacity: 0;
+    }
+  }
+
   .mil-pin[data-drop] {
     animation-duration: 180ms;
     animation-delay: 0ms;
@@ -573,4 +596,11 @@
 /* The chat bubble is docked in the bottom right corner, so the zoom buttons sit beside it. */
 .mil-citymap .leaflet-bottom.leaflet-right {
   margin-right: 4.75rem;
+}
+
+/* A phone zooms with two fingers, and its bottom edge belongs to the itinerary bar. */
+@media (max-width: 767px) {
+  .mil-citymap .leaflet-control-zoom {
+    display: none;
+  }
 }

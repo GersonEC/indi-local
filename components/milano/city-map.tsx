@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { LayerGroup, Map as LeafletMap, Marker, PointTuple } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { cn } from "@/lib/utils";
+import type { CityData } from "./city-data";
 import { localOf, type Stop } from "./giro";
 
 type Leaflet = typeof import("leaflet");
@@ -23,8 +24,6 @@ export type MapPadding = { topLeft: PointTuple; bottomRight: PointTuple };
  * changes on every request, so asking for the same place twice flies again.
  */
 export type MapFocus = { id: string; token: number };
-
-const MILANO: PointTuple = [45.4642, 9.19];
 
 /** Zoom level that shows a place with its neighbourhood around it. */
 const FOCUS_ZOOM = 15;
@@ -62,6 +61,7 @@ function popupFor(pin: Pin, onToggle: () => void) {
 }
 
 export function CityMap({
+  city,
   pins,
   route,
   plan,
@@ -75,6 +75,7 @@ export function CityMap({
   onClearFocus,
   className,
 }: {
+  city: CityData;
   pins: Pin[];
   route: Stop[];
   /** The assistant's itinerary, day by day, drawn as a line through the stops of each day. */
@@ -105,6 +106,7 @@ export function CityMap({
   const paddingRef = useRef(padding);
   const clearFocusRef = useRef(onClearFocus);
   const focusId = focus?.id ?? null;
+  const { center, zoom } = city;
 
   useEffect(() => {
     toggleRef.current = onToggle;
@@ -125,7 +127,7 @@ export function CityMap({
   useEffect(() => {
     const node = el.current;
     if (!L || !node) return;
-    const m = L.map(node, { zoomControl: false, zoomSnap: 0.5 }).setView(MILANO, 13);
+    const m = L.map(node, { zoomControl: false, zoomSnap: 0.5 }).setView(center, zoom);
     L.control.zoom({ position: "bottomright" }).addTo(m);
     L.tileLayer("https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png", {
       attribution: "© Stadia Maps · © OpenMapTiles · © OpenStreetMap",
@@ -143,7 +145,7 @@ export function CityMap({
       map.current = null;
       layer.current = null;
     };
-  }, [L]);
+  }, [L, center, zoom]);
 
   useEffect(() => {
     const m = map.current;
@@ -235,10 +237,10 @@ export function CityMap({
         const bounds = L.latLngBounds(framed.map((s) => [s.lat, s.lng] as PointTuple));
         m.fitBounds(bounds, { paddingTopLeft: pad.topLeft, paddingBottomRight: pad.bottomRight, maxZoom: 15, animate });
       } else {
-        m.setView(MILANO, 13, { animate });
+        m.setView(center, zoom, { animate });
       }
     }
-  }, [L, pins, route, plan, fitKey, fit, focusId]);
+  }, [L, pins, route, plan, fitKey, fit, focusId, center, zoom]);
 
   // Flies to the focused place once its pin is on the map, then opens its
   // popup. The pins and the route are left as they are.
@@ -291,5 +293,5 @@ export function CityMap({
     };
   }, [choosing]);
 
-  return <div ref={el} role="region" aria-label="Mappa di Milano" data-plan={plan && plan.length > 0 ? "" : undefined} data-both={both ? "" : undefined} className={cn("mil-citymap isolate bg-muted", className)} />;
+  return <div ref={el} role="region" aria-label={`Mappa di ${city.name}`} data-plan={plan && plan.length > 0 ? "" : undefined} data-both={both ? "" : undefined} className={cn("mil-citymap isolate bg-muted", className)} />;
 }

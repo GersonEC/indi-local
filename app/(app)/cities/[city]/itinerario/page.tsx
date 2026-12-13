@@ -1,19 +1,19 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { destinationById, destinations } from "@/components/destinations/catalog";
-import { ItineraryView } from "@/components/destinations/itinerary-view";
+import { CITIES, cityData } from "@/components/milano/city-data";
+import { CityItinerary } from "@/components/milano/itinerary-view";
 
 export function generateStaticParams() {
-  return destinations.map((d) => ({ city: d.id }));
+  return CITIES.map((city) => ({ city: city.slug }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/cities/[city]/itinerario">): Promise<Metadata> {
-  const destination = destinationById((await params).city);
-  if (!destination) return {};
+  const city = cityData((await params).city);
+  if (!city) return {};
   return {
-    title: `Il tuo itinerario per ${destination.name} · INDI`,
-    description: `Un itinerario giorno per giorno tra ${destination.cities.join(", ")}, con i posti dei locals.`,
+    title: `Il tuo itinerario · INDI ${city.name}`,
+    description: `Le tappe che hai scelto a ${city.name} e i locals che te le consigliano.`,
   };
 }
 
@@ -27,6 +27,6 @@ export default function ItineraryPage({ params }: PageProps<"/cities/[city]/itin
 
 async function Itinerary({ params }: Pick<PageProps<"/cities/[city]/itinerario">, "params">) {
   const { city } = await params;
-  if (!destinationById(city)) notFound();
-  return <ItineraryView id={city} />;
+  if (!cityData(city)) notFound();
+  return <CityItinerary key={city} slug={city} />;
 }

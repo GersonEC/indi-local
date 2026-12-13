@@ -1,31 +1,41 @@
 "use client";
 
-import { createContext, Suspense, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams, useSelectedLayoutSegments } from "next/navigation";
 import { AgentChat } from "@/components/agent/agent-chat";
 import { ITINERARY_PROMPT } from "@/components/agent/suggestions";
-import { useGiro, type Stop } from "./giro";
+import { destinationById } from "@/components/destinations/catalog";
+import { planTrip, prefsFromAnswers } from "@/components/destinations/plan";
+import { loadSavedProfile } from "@/components/onboarding/saved";
+import { track } from "@/lib/track";
+import { cityData, cityHref, type CityData } from "./city-data";
+import { stopOf, useGiro, type Stop } from "./giro";
 
 /**
- * The assistant for every page under /cities/milano: the map, the guides'
+ * The assistant for every page under /cities/<city>: the map, the guides'
  * profile pages and the itinerary. It lives in the cities layout, so the
- * conversation survives moving between them. Other cities do not get it.
+ * conversation survives moving between them.
  *
  * The cards in the chat ask the map to do something: highlight a place, or
  * open a guide. When the visitor is on the map the request is applied right
  * away. On any other page it is held while we go to the map, which applies it
  * as soon as it appears.
+ *
+ * The chat only runs on the maps its agent knows. Elsewhere the itinerary is
+ * planned here, from the visitor's onboarding answers, and lands on the map
+ * the same way the chat's does.
  */
 
-const MAP_HREF = "/cities/milano";
-
 /**
- * `?assistant=itinerary` on the map opens the chat and asks for an itinerary,
- * which is where the onboarding button sends the visitor. Only known values
- * count; anything else in the URL is ignored.
+ * `?assistant=itinerary` on the map asks for an itinerary, which is where the
+ * onboarding button sends the visitor. Only known values count; anything else
+ * in the URL is ignored.
  */
 const LAUNCH_PARAM = "assistant";
 const LAUNCH_PROMPTS: Record<string, string> = { itinerary: ITINERARY_PROMPT };
+
+/** How long the map shows the places being chosen before a planned itinerary lands. */
+const CHOOSING_MS = 900;
 
 export type MapRequest = { kind: "place" | "guide"; id: string; token: number };
 
@@ -44,6 +54,8 @@ type AssistantContextValue = {
   previewToken: number;
   /** Takes the chosen itinerary off the map. */
   clearPreview: () => void;
+  /** Proposes an itinerary on a map without the chat; null where the chat does it. */
+  createPlan: (() => void) | null;
 };
 
 const AssistantContext = createContext<AssistantContextValue>({
@@ -54,6 +66,7 @@ const AssistantContext = createContext<AssistantContextValue>({
   preview: null,
   previewToken: 0,
   clearPreview: () => {},
+  createPlan: null,
 });
 
 /** For the map: the request to apply, and how to say it was applied. */
@@ -61,7 +74,18 @@ export function useMapRequest(): AssistantContextValue {
   return useContext(AssistantContext);
 }
 
-export function MilanoAssistant({ children }: { children: ReactNode }) {
+/** The itinerary a destination plans from the visitor's saved answers, as stops on its map. */
+function plannedStops(city: CityData): Stop[][] {
+  const destination = destinationById(city.slug);
+  if (!destination) return [];
+  const plan = planTrip(destination, prefsFromAnswers(loadSavedProfile()?.answers));
+  const stops = new Map(city.creators.flatMap((c) => c.places.map((place) => [place.id, stopOf(c.id, place)] as const)));
+  const days = plan.days.map((day) => day.stops.flatMap(({ poi }) => stops.get(poi.id) ?? []));
+  track("itinerary_viewed", city.slug, { days: days.length, stops: days.flat().length, from: "map" });
+  return days;
+}
+
+export function CityAssistant({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [request, setRequest] = useState<MapRequest | null>(null);
   const [choosing, setChoosing] = useState(false);
@@ -69,23 +93,25 @@ export function MilanoAssistant({ children }: { children: ReactNode }) {
   const [plan, setPlan] = useState<{ days: Stop[][] | null; token: number }>({ days: null, token: 0 });
   const count = useRef(0);
   // Under /cities: ["milano"] on the map, ["milano", "iris"] on a profile,
-  // ["milano", "itinerary-1"] on the itinerary, [] on the list of cities.
-  const [city, page] = useSelectedLayoutSegments();
+  // ["milano", "itinerario"] on the itinerary, [] on the list of cities.
+  const [slug, page] = useSelectedLayoutSegments();
+  const city = cityData(slug);
+  const mapHref = city ? cityHref(city.slug) : null;
 
   const ask = useCallback(
     (kind: MapRequest["kind"], id: string) => {
       count.current += 1;
       setRequest({ kind, id, token: count.current });
-      if (window.location.pathname.replace(/\/$/, "") !== MAP_HREF) router.push(MAP_HREF);
+      if (mapHref && window.location.pathname.replace(/\/$/, "") !== mapHref) router.push(mapHref);
     },
-    [router],
+    [router, mapHref],
   );
 
   const done = useCallback((token: number) => {
     setRequest((current) => (current?.token === token ? null : current));
   }, []);
 
-  const { replaceAll } = useGiro();
+  const { replaceAll } = useGiro(city?.slug ?? "");
   // An approved plan is already the visitor's choice, like the one asked for
   // from onboarding, so it becomes the itinerary right away. What was there
   // stays available as the previous itinerary.
@@ -98,28 +124,52 @@ export function MilanoAssistant({ children }: { children: ReactNode }) {
   );
   const clearPreview = useCallback(() => setPlan((current) => (current.days ? { ...current, days: null } : current)), []);
 
+  const choosingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const planHere = useCallback(
+    (approved: boolean) => {
+      if (!city) return;
+      clearTimeout(choosingTimer.current);
+      setChoosing(true);
+      choosingTimer.current = setTimeout(() => {
+        setChoosing(false);
+        const days = plannedStops(city);
+        if (days.length) showPlan(days, approved);
+      }, CHOOSING_MS);
+    },
+    [city, showPlan],
+  );
+  const createPlan = useMemo(() => (city && !city.chat ? () => planHere(false) : null), [city, planHere]);
+  const launchPlan = useCallback(() => planHere(true), [planHere]);
+
   const value = useMemo(
-    () => ({ request, done, choosing, chatOpen, preview: plan.days, previewToken: plan.token, clearPreview }),
-    [request, done, choosing, chatOpen, plan, clearPreview],
+    () => ({ request, done, choosing, chatOpen, preview: plan.days, previewToken: plan.token, clearPreview, createPlan }),
+    [request, done, choosing, chatOpen, plan, clearPreview, createPlan],
   );
 
   // The itinerary has no bar along the bottom, a guide's profile page does.
-  const onProfile = page !== undefined && page !== "itinerary-1";
+  const onProfile = page !== undefined && page !== "itinerario";
 
   return (
     <AssistantContext.Provider value={value}>
       {children}
-      {city === "milano" ? (
+      {city?.chat ? (
+        <div className="contents print:hidden">
+          <Suspense fallback={null}>
+            <Chat
+              city={city.slug}
+              // The mobile booking bar sits along the bottom of a profile page.
+              raised={onProfile}
+              onViewOnMap={(id) => ask("place", id)}
+              onShowGuide={(id) => ask("guide", id)}
+              onChoosing={setChoosing}
+              onPlan={showPlan}
+              onOpenChange={setChatOpen}
+            />
+          </Suspense>
+        </div>
+      ) : city && page === undefined ? (
         <Suspense fallback={null}>
-          <Chat
-            // The mobile booking bar sits along the bottom of a profile page.
-            raised={onProfile}
-            onViewOnMap={(id) => ask("place", id)}
-            onShowGuide={(id) => ask("guide", id)}
-            onChoosing={setChoosing}
-            onPlan={showPlan}
-            onOpenChange={setChatOpen}
-          />
+          <LaunchPlan onLaunch={launchPlan} />
         </Suspense>
       ) : null}
     </AssistantContext.Provider>
@@ -127,6 +177,7 @@ export function MilanoAssistant({ children }: { children: ReactNode }) {
 }
 
 type ChatProps = {
+  city: string;
   raised: boolean;
   onViewOnMap: (placeId: string) => void;
   onShowGuide: (guideId: string) => void;
@@ -136,10 +187,11 @@ type ChatProps = {
 };
 
 /** The chat, with the message the URL asks it to start with, if any. */
-function Chat({ raised, onViewOnMap, onShowGuide, onChoosing, onPlan, onOpenChange }: ChatProps) {
+function Chat({ city, raised, onViewOnMap, onShowGuide, onChoosing, onPlan, onOpenChange }: ChatProps) {
   const requested = LAUNCH_PROMPTS[useSearchParams().get(LAUNCH_PARAM) ?? ""];
   return (
     <AgentChat
+      city={city}
       raised={raised}
       onViewOnMap={onViewOnMap}
       onShowGuide={onShowGuide}
@@ -151,4 +203,17 @@ function Chat({ raised, onViewOnMap, onShowGuide, onChoosing, onPlan, onOpenChan
       onStarted={() => window.history.replaceState(null, "", window.location.pathname)}
     />
   );
+}
+
+/** On a map without the chat, plans the itinerary the URL asks for, once. */
+function LaunchPlan({ onLaunch }: { onLaunch: () => void }) {
+  const asked = Object.hasOwn(LAUNCH_PROMPTS, useSearchParams().get(LAUNCH_PARAM) ?? "");
+  const launched = useRef(false);
+  useEffect(() => {
+    if (!asked || launched.current) return;
+    launched.current = true;
+    window.history.replaceState(null, "", window.location.pathname);
+    onLaunch();
+  }, [asked, onLaunch]);
+  return null;
 }

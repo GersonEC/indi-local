@@ -25,7 +25,8 @@ import {
   type LocalProfile,
   type Poi,
 } from "./catalog";
-import { LocalAvatar, PoiTile } from "./parts";
+import { VideoStage } from "@/components/milano/video-stage";
+import { LocalAvatar, PoiTile, poiClips } from "./parts";
 import "@/components/milano/milano.css";
 import "./destinations.css";
 
@@ -47,7 +48,7 @@ export function DestinationLocalProfile({ id, destinationId }: { id: string; des
   const look = lookOf(destination);
   const pois = poisOfLocal(destination, local);
   const others = localsOf(destinationId).filter((item) => item.id !== id);
-  const [playing, setPlaying] = useState<string | null>(null);
+  const [watching, setWatching] = useState<string | null>(null);
   const certified = local.type === "guida_certificata";
   const TypeIcon = certified ? ShieldCheck : BadgeCheck;
 
@@ -114,8 +115,7 @@ export function DestinationLocalProfile({ id, destinationId }: { id: string; des
                 <li key={poi.id} className="min-w-0">
                   <PoiTile
                     poi={poi}
-                    playing={playing === poi.id}
-                    onPlay={() => setPlaying(playing === poi.id ? null : poi.id)}
+                    onWatch={() => setWatching(poi.id)}
                     className="aspect-[4/5]"
                   />
                   <p className="mt-3 text-sm leading-normal text-pretty">{poi.description}</p>
@@ -134,6 +134,7 @@ export function DestinationLocalProfile({ id, destinationId }: { id: string; des
                 </li>
               ))}
             </ul>
+            {watching ? <VideoStage clips={poiClips(pois, { local: () => local })} current={watching} onChange={setWatching} /> : null}
           </section>
 
           {others.length ? (

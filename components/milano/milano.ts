@@ -1,6 +1,17 @@
 export const TOTAL_PLACES = 86;
 
-export type Place = { id: string; name: string; tagline: string | null; body: string; lat: number; lng: number };
+export type Place = {
+  id: string;
+  name: string;
+  tagline: string | null;
+  body: string;
+  lat: number;
+  lng: number;
+  /** The best time to go, when the place's data says. */
+  when?: string | null;
+  /** The destination categories the place is tagged with; Milano places have none and are matched by their words. */
+  kinds?: string[];
+};
 
 export type Local = { id: string; name: string; theme: string; places: Place[] };
 
@@ -258,9 +269,26 @@ export const locals: Local[] = [
   }
 ];
 
-export type Video = { id: string; src: string; poster: string; place: Place };
+export type Video = {
+  id: string;
+  src: string;
+  poster: string;
+  place: Place;
+  /** The clip shows the area around the place, not the place itself. */
+  approx?: boolean;
+};
 
-export type Creator = Local & { photo: string | null; hue: number; tint: string; ink: string; videos: Video[] };
+export type Creator = Local & {
+  /** The slug of the city or destination whose map shows these places. */
+  city: string;
+  /** INDI's own picks on a map, not a local: no sticker, no profile. */
+  curated?: boolean;
+  photo: string | null;
+  hue: number;
+  tint: string;
+  ink: string;
+  videos: Video[];
+};
 
 type Look = { photo: string | null; hue: number; tint: string; ink: string; uploads: string[] };
 
@@ -325,6 +353,7 @@ export const creators: Creator[] = locals.map((local) => {
   };
   return {
     ...local,
+    city: "milano",
     photo: profile.photo,
     hue: profile.hue,
     tint: profile.tint,
