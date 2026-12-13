@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowLeftRight, ArrowRight, Check, ChevronDown, ChevronRight, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useSavedProfile } from "@/components/onboarding/saved";
 import { cn } from "@/lib/utils";
 import { useMapRequest } from "./assistant";
 import { CityMap, type MapFocus, type MapPadding, type Pin } from "./city-map";
@@ -45,7 +46,9 @@ function padding(width: number, chatOpen: boolean): MapPadding {
   return { topLeft: [16, 130], bottomRight: [16, 440] };
 }
 
-export function MilanoLocals({ title }: { title: string }) {
+export function MilanoLocals({ city }: { city: string }) {
+  const isLocal = useSavedProfile()?.answers.role === "live";
+  const title = isLocal ? `Chi racconta ${city} con te` : `Ecco i locals di ${city}`;
   const [localId, setLocalId] = useState<string | null>(null);
   const giro = useGiro();
   const [focus, setFocus] = useState<MapFocus | null>(null);

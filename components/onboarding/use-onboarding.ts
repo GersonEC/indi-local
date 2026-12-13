@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { saveProfile, resetProfile } from "@/lib/profile";
+import { saveLocal } from "@/lib/leads";
 import {
   type Answers,
   type Issue,
@@ -12,28 +12,40 @@ import {
   skippable,
   validate,
 } from "./copy";
+import { resetProfile, saveProfile } from "./saved";
+
+/** Profiles saved before the destination step assumed Milano, the only open city. */
+function resume(saved: SavedProfile | null): { answers: Answers; index: number } {
+  if (!saved) return { answers: initialAnswers, index: 0 };
+  if (saved.answers.city || saved.index === 0) {
+    return { answers: saved.answers, index: saved.index };
+  }
+  return { answers: { ...saved.answers, city: "milano" }, index: saved.index + 1 };
+}
 
 export function useOnboarding(saved: SavedProfile | null) {
-  const [answers, setAnswers] = useState<Answers>(saved?.answers ?? initialAnswers);
-  const [rawIndex, setRawIndex] = useState(saved?.index ?? 0);
+  const resumed = resume(saved);
+  const [answers, setAnswers] = useState<Answers>(resumed.answers);
+  const [rawIndex, setRawIndex] = useState(resumed.index);
   const [issue, setIssue] = useState<Issue | null>(null);
   const [live, setLive] = useState(false);
   const [epoch, setEpoch] = useState(0);
-  const snapshot = useRef(JSON.stringify({ answers: saved?.answers ?? initialAnswers, index: saved?.index ?? 0 }));
+  const [saving, setSaving] = useState(false);
+  const snapshot = useRef(JSON.stringify({ answers: resumed.answers, index: resumed.index }));
 
   useEffect(() => {
     const next = JSON.stringify({ answers, index: rawIndex });
     if (next === snapshot.current) return;
     const handle = window.setTimeout(() => {
       snapshot.current = next;
-      void saveProfile({ answers, index: rawIndex });
+      saveProfile({ answers, index: rawIndex });
     }, 250);
     return () => window.clearTimeout(handle);
   }, [answers, rawIndex]);
 
   const steps = buildSteps(answers);
   const index = Math.min(rawIndex, steps.length - 1);
-  const step: StepId = steps[index] ?? "role";
+  const step: StepId = steps[index] ?? "city";
 
   function fail(next: Issue) {
     setIssue(next);
@@ -71,11 +83,26 @@ export function useOnboarding(saved: SavedProfile | null) {
     setIssue(validate(step, next));
   }
 
-  function submit() {
+  async function submit() {
+    if (saving) return false;
     const next = validate(step, answers);
     if (next) {
       fail(next);
       return false;
+    }
+    if (step === "contact") {
+      setSaving(true);
+      const result = await saveLocal({
+        name: answers.name,
+        channel: answers.channel,
+        contact: answers.contact,
+        answers,
+      }).catch(() => ({ ok: false as const }));
+      setSaving(false);
+      if (!result.ok) {
+        fail({ field: "contact", message: "Non siamo riusciti a salvare il contatto. Riprova." });
+        return false;
+      }
     }
     setIssue(null);
     setLive(false);
@@ -103,7 +130,7 @@ export function useOnboarding(saved: SavedProfile | null) {
     setIssue(null);
     setLive(false);
     setEpoch((current) => current + 1);
-    void resetProfile();
+    resetProfile();
   }
 
   return {
@@ -113,6 +140,7 @@ export function useOnboarding(saved: SavedProfile | null) {
     step,
     issue,
     epoch,
+    saving,
     optional: skippable(step, answers),
     update,
     onEdit,

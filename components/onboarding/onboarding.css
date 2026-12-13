@@ -79,9 +79,49 @@
   animation: onb-thump 300ms cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
+/* The city dropdown grows from the field it belongs to. */
+@keyframes onb-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+.onb-pop {
+  transform-origin: top center;
+  animation: onb-pop 150ms ease-out;
+}
+
+@keyframes onb-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes onb-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.onb-dialog[open] {
+  animation: onb-dialog-in 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.onb-dialog[open]::backdrop {
+  animation: onb-fade 200ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .onb-press:active {
     transform: none;
+  }
+
+  .onb-pop,
+  .onb-dialog[open] {
+    animation-name: onb-fade;
+    animation-duration: 150ms;
   }
 
   @keyframes onb-step-in {

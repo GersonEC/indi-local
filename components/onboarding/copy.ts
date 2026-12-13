@@ -1,3 +1,5 @@
+import { cities } from "@/components/cities/cities";
+
 export const INTERESTS = [
   { value: "food", label: "Cibo e vino" },
   { value: "nature", label: "Natura e trekking" },
@@ -28,6 +30,24 @@ export const ROLES = [
 ] as const;
 
 export const CITY = "Milano";
+
+/** The city the traveler picked, when it is one we list. */
+export function tripCity(answers: { city?: string }) {
+  if (!answers.city) return null;
+  return cities.find((city) => city.slug === answers.city) ?? null;
+}
+
+/** Travel copy. Milano is the fallback from before this question existed. */
+export function tripCityName(answers: { city?: string }) {
+  return tripCity(answers)?.name ?? CITY;
+}
+
+/** The open city's map. Closed cities have no map yet. */
+export function tripMapHref(answers: { city?: string }) {
+  const city = tripCity(answers);
+  if (!city?.live) return null;
+  return `/cities/${city.slug}`;
+}
 
 export const DAYS = [
   { value: 1, label: "1 giorno" },
@@ -156,7 +176,7 @@ export type Platform = (typeof PLATFORMS)[number]["value"];
 export type Followers = (typeof FOLLOWERS)[number]["value"];
 
 export type StepId =
-  | "role"
+  | "city"
   | "when"
   | "who"
   | "interests"
@@ -180,6 +200,8 @@ export type StepId =
 
 export type Answers = {
   role?: Role;
+  /** Slug of the city the traveler is going to. */
+  city?: string;
   undecided: boolean;
   from: string;
   to: string;
@@ -218,6 +240,7 @@ export type SavedProfile = {
 };
 
 export const initialAnswers: Answers = {
+  role: "trip",
   undecided: false,
   from: "",
   to: "",
@@ -252,6 +275,7 @@ const LOCAL_STEPS: StepId[] = [
 ];
 
 const TRAVEL_STEPS: StepId[] = [
+  "city",
   "when",
   "who",
   "interests",
@@ -263,7 +287,7 @@ const TRAVEL_STEPS: StepId[] = [
 ];
 
 export function buildSteps(answers: Answers): StepId[] {
-  const steps: StepId[] = ["role"];
+  const steps: StepId[] = [];
   if (answers.role === "trip" || answers.role === "both") steps.push(...TRAVEL_STEPS);
   if (answers.role === "both") {
     steps.push("bridge");
@@ -281,7 +305,6 @@ export function skippable(step: StepId, answers: Answers) {
 }
 
 export function progressFor(step: StepId) {
-  if (step === "role") return { label: "Inizio", current: 0, total: 1 };
   if (step === "bridge") return { label: "Poi", current: 1, total: 1 };
   if (step === "bye" || step === "ready") return { label: "Fatto", current: 1, total: 1 };
   const travel = TRAVEL_STEPS.indexOf(step as (typeof TRAVEL_STEPS)[number]);
@@ -295,10 +318,10 @@ export function progressFor(step: StepId) {
 
 export function stepMeta(step: StepId, answers: Answers) {
   switch (step) {
-    case "role":
+    case "city":
       return {
-        title: "Come vuoi usare INDI?",
-        lede: "Le stesse curiosità, da una parte e dall’altra. L’abbinamento viene da lì.",
+        title: "Dove vai?",
+        lede: "Una città, ovunque nel mondo. Se lì ci sono già i locals di INDI, appena hai finito ti porto sulla mappa.",
       };
     case "when":
       return {
@@ -338,7 +361,7 @@ export function stepMeta(step: StepId, answers: Answers) {
     case "unlock":
       return {
         title: "Il primo tratto è questo.",
-        lede: `Il resto lo trovi sulla mappa, tra i posti scelti da chi vive a ${CITY}.`,
+        lede: `Il resto lo trovi sulla mappa, tra i posti scelti da chi vive a ${tripCityName(answers)}.`,
       };
     case "bridge":
       return {
@@ -416,7 +439,7 @@ export function stepMeta(step: StepId, answers: Answers) {
 }
 
 export const ROW_LABEL: Record<StepId, string> = {
-  role: "Uso",
+  city: "Città",
   when: "Quando",
   who: "Con chi",
   interests: "Voglia",
@@ -490,8 +513,8 @@ function phoneOk(value: string) {
 
 export function answerLabel(step: StepId, answers: Answers): string | null {
   switch (step) {
-    case "role":
-      return labelOf(ROLES, answers.role) ?? null;
+    case "city":
+      return tripCity(answers)?.name ?? null;
     case "when": {
       const parts: string[] = [];
       if (answers.undecided) parts.push("Date da decidere");
@@ -628,11 +651,12 @@ const STOPS: Record<Interest, (city: string) => { title: string; detail: string 
 };
 
 export function tripStops(answers: Answers) {
+  const name = tripCityName(answers);
   const first = INTERESTS.find((item) => answers.interests.includes(item.value));
   const open = first
-    ? STOPS[first.value](CITY)
+    ? STOPS[first.value](name)
     : {
-        title: `Una mattina a ${CITY}`,
+        title: `Una mattina a ${name}`,
         detail: "Senza lista. Il primo posto lo sceglie chi ci vive.",
       };
   return [
@@ -644,8 +668,9 @@ export function tripStops(answers: Answers) {
 
 export function validate(step: StepId, answers: Answers): Issue | null {
   switch (step) {
-    case "role":
-      return answers.role ? null : { field: "role", message: "Scegli da che parte iniziare." };
+    case "city":
+      if (!tripMapHref(answers)) return { field: "city", message: "Scrivi dove vai: una città, ovunque nel mondo." };
+      return null;
     case "when":
       if (!answers.undecided && (!answers.from || !answers.to)) {
         return { field: "dates", message: "Aggiungi le date, oppure segna che non le hai ancora." };

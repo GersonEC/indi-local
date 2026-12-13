@@ -11,7 +11,7 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-This repo uses pnpm (`packageManager` in `package.json`). Next.js wants Node.js 20.9 or newer. Saving answers uses `node:sqlite`, which you can import without a flag from Node.js 22.13 on.
+This repo uses pnpm (`packageManager` in `package.json`). Next.js wants Node.js 20.9 or newer.
 
 `pnpm build` then `pnpm start` runs the production server. `pnpm lint` runs ESLint.
 
@@ -19,7 +19,7 @@ This repo uses pnpm (`packageManager` in `package.json`). Next.js wants Node.js 
 
 `/` is the landing page: a Firenze hero, the three problems INDI solves, how it works in four steps, the city tickets, one panel for travelers and one for locals. Every "start" button goes to `/onboarding`. It is in `components/landing/` and has no site header; every other page sits in the `app/(app)` route group, whose layout adds it.
 
-`/onboarding` is the onboarding. The first question is whether you are planning a trip, you live in a city and want to show it, or both. Later steps follow that answer. A card fills in as you go. The last step links to `/cities`.
+`/onboarding` is the onboarding, for travelers only for now: everyone starts with `role: "trip"` (`initialAnswers` in `components/onboarding/copy.ts`). The local and "both" steps are still in the code but nothing reaches them, since the question that picked the role is gone. A card fills in as you go. The last step links to `/cities`.
 
 `/cities` lists Italian cities as tickets. Only Milano is open; the others say "In arrivo" and don't link anywhere. The list, colors, and photos are in `components/cities/cities.ts`. A city with `photo: null` shows its initial instead.
 
@@ -31,7 +31,7 @@ The old `/milano` and `/milano/[id]` URLs redirect to the new ones (`redirects` 
 
 A chat bubble is docked in the bottom right corner of the map, next to the itinerary bar, and on the profile and itinerary pages under `/cities/milano`. It is mounted once in `app/(app)/cities/layout.tsx`, so the conversation survives moving between them. It opens an ElevenLabs voice and text agent over the side panel. The agent answers from the same static data as the map. It calls three client tools (`components/agent/agent-chat.tsx`): `search_places` finds places, `search_guides` finds the five locals (both in `components/milano/search.ts`), and `create_itinerary` builds a day-by-day plan from the places (`components/milano/plan.ts`). Matches show up as place cards, guide cards and an itinerary card. **View on map** on a card minimizes the chat and highlights that place on the map. It does not touch the selected local or the giro; the place is added to the pins already shown, and a click on the empty map clears the highlight.
 
-**Itineraries.** An empty chat offers to create an itinerary from the interests saved in onboarding (interests, days and pace; `components/milano/preferences.ts`). They are read by the `loadTripPreferences` server action and used in the browser, never sent to ElevenLabs: the agent calls `create_itinerary` with only what the visitor said, and the client fills in the rest from the saved answers. The card lists the stops by day. An itinerary asked for from onboarding (**Create your itinerary with AI**, which opens `/cities/milano?assistant=itinerary`) is the visitor's own decision, so it is saved straight away as their itinerary (the old one stays as the previous one) and the bar shows **Vedi itinerario**. Any other itinerary is a proposal: nothing is saved until the visitor presses **Add to my itinerary**, which puts the plan's places after the ones already saved (`useGiro().addMany`), or **Replace my itinerary**, which replaces them (`useGiro().replaceAll`). Until then the map and its bottom bar show the plan as a proposal (**Approva itinerario** when nothing is saved yet, **Aggiungi** and **Sostituisci** otherwise), and the visitor's own places step back. When the visitor already has places saved, a dropdown in the bottom bar offers **Il mio / Proposta dell’AI / Entrambi** to look at either itinerary or both on the map (their own dotted and white, the assistant's solid and dark, numbered as one itinerary), and the map reframes for each. Replacing never loses the old itinerary: it is kept as the previous one, and **Precedente** in the bar swaps the two back.
+**Itineraries.** An empty chat offers to create an itinerary from the interests saved in onboarding (interests, days and pace; `components/milano/preferences.ts`). They are read from the browser's saved profile (`components/onboarding/saved.ts`) and never sent to ElevenLabs: the agent calls `create_itinerary` with only what the visitor said, and the client fills in the rest from the saved answers. The card lists the stops by day. An itinerary asked for from onboarding (**Create your itinerary with AI**, which opens `/cities/milano?assistant=itinerary`) is the visitor's own decision, so it is saved straight away as their itinerary (the old one stays as the previous one) and the bar shows **Vedi itinerario**. Any other itinerary is a proposal: nothing is saved until the visitor presses **Add to my itinerary**, which puts the plan's places after the ones already saved (`useGiro().addMany`), or **Replace my itinerary**, which replaces them (`useGiro().replaceAll`). Until then the map and its bottom bar show the plan as a proposal (**Approva itinerario** when nothing is saved yet, **Aggiungi** and **Sostituisci** otherwise), and the visitor's own places step back. When the visitor already has places saved, a dropdown in the bottom bar offers **Il mio / Proposta dell’AI / Entrambi** to look at either itinerary or both on the map (their own dotted and white, the assistant's solid and dark, numbered as one itinerary), and the map reframes for each. Replacing never loses the old itinerary: it is kept as the previous one, and **Precedente** in the bar swaps the two back.
 
 It needs `ELEVENLABS_API_KEY` in `.env`. The agent, its prompt and its tools live on ElevenLabs. `agents.json`, `agent_configs/` and `tool_configs/` are the CLI's local copies. The tools in `tool_configs/` (`search-places.json`, `search-guides.json`, `create-itinerary.json`) are created on the agent, and its prompt names them. Change one of these and push it with the ElevenLabs CLI, or the agent will not know.
 
@@ -56,16 +56,17 @@ The only secret is `ELEVENLABS_API_KEY`. It powers the assistant and is read on 
 
 ## Saved answers
 
-Answers and the current step are one row in `data/indi.sqlite`. The file appears on the first save. `data/` is gitignored. **Azzera i dati**, at the bottom of onboarding, deletes the row.
+Answers and the current step live in the browser's `localStorage`, under `indi:onboarding`. Each browser has its own draft, nothing is sent to the server, and it doesn't follow a person to another device. **Reset**, at the bottom of onboarding, deletes it.
 
-The locals, places, videos, and profile copy do not come from that database. They are static, in `components/milano/milano.ts` and `components/milano/profiles.ts`.
+The server never sees the draft, so anything that depends on it renders on the client with `useSavedProfile()` from `components/onboarding/saved.ts`. It returns `undefined` until the browser has been read, then the profile or `null`.
 
-Cache Components are on (`cacheComponents` in `next.config.ts`). A page that reads sqlite calls `await io()` from `next/cache`, inside `Suspense`, so the saved row stays out of the prerendered shell. `app/(app)/onboarding/page.tsx` and `app/(app)/cities/[city]/page.tsx` already do this. A new page that calls `readProfile()` needs the same pair.
+The locals, places, videos, and profile copy are static, in `components/milano/milano.ts` and `components/milano/profiles.ts`.
 
 ## Where to look
 
 - `components/onboarding/copy.ts` is the questions, the step order, and validation.
 - `components/onboarding/use-onboarding.ts` holds the draft and writes it after a short pause.
-- `lib/db.ts` reads and writes sqlite. `lib/profile.ts` is the server actions the client calls.
+- `components/onboarding/saved.ts` reads and writes the draft in `localStorage`.
 - `docs/decisions/local-profile.md` records why the profile page leads with the person. Two other layouts, Proof and Dial, were tried and dropped.
 - `docs/decisions/landing.md` records why the landing leads with a place and a feeling. A route builder (Biglietto) and an editorial page about the locals (Persone) were tried and dropped.
+- `docs/decisions/city-picker.md` records why the first onboarding step is a single search field for any city. A Milano-first card (Milano prima) and a full-screen search sheet (Pagina intera) were tried and dropped.

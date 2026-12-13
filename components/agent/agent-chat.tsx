@@ -18,9 +18,9 @@ import { suggestionsFor } from "@/components/agent/suggestions";
 import { Button } from "@/components/ui/button";
 import type { Stop } from "@/components/milano/giro";
 import { buildPlan } from "@/components/milano/plan";
-import type { TripPreferences } from "@/components/milano/preferences";
+import { tripPreferences, type TripPreferences } from "@/components/milano/preferences";
 import { searchGuides, searchPlaces } from "@/components/milano/search";
-import { loadTripPreferences } from "@/lib/profile";
+import { loadSavedProfile } from "@/components/onboarding/saved";
 import { cn } from "@/lib/utils";
 import {
   AGENT_SESSION_ENDPOINT,
@@ -204,22 +204,21 @@ export function AgentChat({
     [],
   );
 
-  /**
-   * What the visitor saved in onboarding that helps plan: interests, days,
-   * pace. Read here, on the visitor's own device, and never sent to the
-   * agent; the tool result only says which interests the plan used.
-   */
   const planRef = useRef(onPlan);
   /** The itinerary asked for up front, from onboarding, is already the visitor's decision. */
   const approveFirstPlan = useRef(Boolean(startWith));
   useEffect(() => {
     planRef.current = onPlan;
   });
-  const savedPreferences = useRef<Promise<TripPreferences | null> | null>(null);
-  const getSavedPreferences = useCallback(() => {
-    savedPreferences.current ??= loadTripPreferences().catch(() => null);
-    return savedPreferences.current;
-  }, []);
+  /**
+   * What the visitor saved in onboarding that helps plan: interests, days,
+   * pace. Read here, on the visitor's own device, and never sent to the
+   * agent; the tool result only says which interests the plan used.
+   */
+  const getSavedPreferences = useCallback(
+    async (): Promise<TripPreferences | null> => tripPreferences(loadSavedProfile()?.answers),
+    [],
+  );
 
   /**
    * The agent's `create_itinerary` client tool: builds a day-by-day plan from
