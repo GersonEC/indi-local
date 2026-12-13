@@ -12,10 +12,9 @@ const COLUMNS: { key: keyof Omit<EventStats, "key">; label: string }[] = [
   { key: "questionnaires", label: "Hanno finito il questionario" },
   { key: "itineraryViews", label: "Hanno visto l’itinerario" },
   { key: "downloads", label: "Hanno cliccato “Scarica itinerario”" },
-  { key: "pays", label: "Hanno cliccato “Paga”" },
-  { key: "meetings", label: "Hanno cliccato “Organizza un incontro”" },
-  { key: "meetingPays", label: "Hanno cliccato “Conferma e paga”" },
 ];
+
+const liveTrips = trips.filter((trip) => trip.live);
 
 export default function AdminPage() {
   return (
@@ -40,10 +39,10 @@ async function Stats() {
   }
   const byId = new Map(stats.byDestination.map((row) => [row.key, row]));
   const byRegion = new Map(stats.byRegion.map((row) => [row.key, row]));
-  const destinationRows = trips
+  const destinationRows = liveTrips
     .map((trip) => ({ label: trip.name, sub: REGION_LABEL[trip.region], stats: byId.get(trip.id) }))
     .sort((a, b) => (b.stats?.chose ?? 0) - (a.stats?.chose ?? 0));
-  const regionRows = REGION_ORDER.filter((region) => trips.some((trip) => trip.region === region)).map((region) => ({
+  const regionRows = REGION_ORDER.filter((region) => liveTrips.some((trip) => trip.region === region)).map((region) => ({
     label: REGION_LABEL[region],
     stats: byRegion.get(region),
   }));
@@ -62,7 +61,7 @@ function StatsTable({ title, rows }: { title: string; rows: { label: string; sub
     <section className="mt-12">
       <h2 className="text-xl font-semibold tracking-[-0.01em]">{title}</h2>
       <div className="mt-4 overflow-x-auto rounded-3xl border border-border">
-        <table className="w-full min-w-[56rem] text-sm">
+        <table className="w-full min-w-[40rem] text-sm">
           <thead className="bg-muted text-left">
             <tr>
               <th scope="col" className="px-4 py-3 font-semibold">
