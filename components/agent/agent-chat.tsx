@@ -776,6 +776,8 @@ function AgentChatPanel({
   const [error, setError] = useState<string | null>(null);
   /** What the live conversation is: chat, voice, or none yet. */
   const [sessionKind, setSessionKind] = useState<AgentSessionMode | null>(null);
+  /** A voice session is either the mic button's (it stays in the chat) or a call (its own screen). */
+  const [voiceMode, setVoiceMode] = useState<"mic" | "call">("mic");
   /** Whether the visitor saved interests, which the itinerary suggestion words differently. */
   const [hasSavedInterests, setHasSavedInterests] = useState(false);
   /** A typed message waiting for its chat connection to finish. */
@@ -926,17 +928,18 @@ function AgentChatPanel({
     for (const track of stream.getTracks()) track.stop();
   }
 
-  async function startVoiceSession() {
+  async function startVoiceSession(asCall: boolean) {
     setError(null);
     setStarting(true);
-    onCallStart(false);
+    setVoiceMode(asCall ? "call" : "mic");
+    if (asCall) onCallStart(false);
     try {
       setSessionKind("voice");
       await requestMicrophone();
       const session = await fetchSession("voice");
       startSession({ conversationToken: session.conversationToken });
     } catch (caught) {
-      onCallFailed();
+      if (asCall) onCallFailed();
       setError(
         caught instanceof Error
           ? caught.message
@@ -948,19 +951,20 @@ function AgentChatPanel({
   }
 
   /** Ends a live chat and opens a voice conversation in its place. */
-  async function switchToVoice() {
+  async function switchToVoice(asCall: boolean) {
     setError(null);
     setStarting(true);
     try {
       // Ask for the microphone first, so a decline leaves the chat untouched.
       await requestMicrophone();
-      onCallStart(true);
+      setVoiceMode(asCall ? "call" : "mic");
+      if (asCall) onCallStart(true);
       setSessionKind("voice");
       endSession();
       const session = await fetchSession("voice");
       startSession({ conversationToken: session.conversationToken });
     } catch (caught) {
-      onCallFailed();
+      if (asCall) onCallFailed();
       setError(
         caught instanceof Error
           ? caught.message
@@ -974,8 +978,20 @@ function AgentChatPanel({
   /** The call button: dials, or takes a typed chat over onto a call. */
   function handleCallPress() {
     if (isBusy || callPhase) return;
-    if (isConnected) void switchToVoice();
-    else void startVoiceSession();
+    if (isConnected) void switchToVoice(true);
+    else void startVoiceSession(true);
+  }
+
+  /** The mic button: starts a voice conversation in the chat, then mutes and unmutes it. */
+  function handleMicPress() {
+    if (isBusy || callPhase) return;
+    if (isConnected && sessionKind === "voice") {
+      setMuted(!isMuted);
+    } else if (isConnected) {
+      void switchToVoice(false);
+    } else {
+      void startVoiceSession(false);
+    }
   }
 
   /** Hangs up, or cancels a call nobody has picked up yet. */
@@ -986,8 +1002,8 @@ function AgentChatPanel({
 
   // A call whose connection fails has not ended: it never began.
   useEffect(() => {
-    if (status === "error" && sessionKind === "voice") onCallFailed();
-  }, [status, sessionKind, onCallFailed]);
+    if (status === "error" && sessionKind === "voice" && voiceMode === "call") onCallFailed();
+  }, [status, sessionKind, voiceMode, onCallFailed]);
 
   function handleDraftChange(value: string) {
     setDraft(value);
@@ -1041,7 +1057,17 @@ function AgentChatPanel({
 
   // Where the call is: ringing until India picks up, then connected.
   const callPhase: "calling" | "connected" | null =
-    sessionKind !== "voice" ? null : isConnected ? "connected" : isBusy ? "calling" : null;
+    sessionKind !== "voice" || voiceMode !== "call" ? null : isConnected ? "connected" : isBusy ? "calling" : null;
+
+  // What the mic button should show: the waveform from the click until the
+  // voice conversation stops, the muted mic while muted, the plain mic else.
+  const voiceConnected = sessionKind === "voice" && isConnected;
+  const micState: "idle" | "live" | "muted" =
+    voiceConnected && isMuted
+      ? "muted"
+      : voiceConnected || (sessionKind === "voice" && isBusy)
+        ? "live"
+        : "idle";
 
   return (
     <section
@@ -1132,6 +1158,18 @@ function AgentChatPanel({
             onChange={handleDraftChange}
             onSend={handleSend}
             onCall={handleCallPress}
+            mic={{
+              label: voiceConnected
+                ? isMuted
+                  ? "Unmute microphone"
+                  : "Mute microphone"
+                : isConnected
+                  ? "Switch to voice"
+                  : "Start voice conversation",
+              state: micState,
+              disabled: isBusy,
+              onPress: handleMicPress,
+            }}
           />
         </>
       )}

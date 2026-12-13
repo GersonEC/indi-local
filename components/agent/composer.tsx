@@ -8,8 +8,17 @@ import {
   useEffect,
   useRef,
 } from "react";
-import { ArrowUp, Phone } from "lucide-react";
+import { ArrowUp, Mic, MicOff, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
+
+export type ComposerMic = {
+  /** Tooltip and accessible name. */
+  label: string;
+  /** idle shows the mic; live shows the waveform; muted shows the muted mic. */
+  state: "idle" | "live" | "muted";
+  disabled: boolean;
+  onPress: () => void;
+};
 
 type ComposerProps = {
   value: string;
@@ -19,6 +28,7 @@ type ComposerProps = {
   onSend: (text: string) => void;
   /** Starts a voice call. The button for it takes the place of Send while nothing is typed. */
   onCall?: () => void;
+  mic?: ComposerMic;
 };
 
 export function Composer({
@@ -27,6 +37,7 @@ export function Composer({
   onChange,
   onSend,
   onCall,
+  mic,
 }: ComposerProps) {
   const text = value.trim();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -99,6 +110,26 @@ export function Composer({
           className="max-h-48 w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-sm leading-[1.65] outline-none placeholder:text-muted-foreground"
         />
         <div className="flex items-center justify-end gap-2 px-2.5 pb-2.5 pt-1">
+          {mic && (
+            <Button
+              variant={mic.state === "live" ? "default" : "outline"}
+              className="size-9 shrink-0 rounded-full"
+              aria-label={mic.label}
+              aria-pressed={mic.state === "muted"}
+              title={mic.label}
+              disabled={mic.disabled}
+              onClick={mic.onPress}
+              type="button"
+            >
+              {mic.state === "live" ? (
+                <Waveform />
+              ) : mic.state === "muted" ? (
+                <MicOff />
+              ) : (
+                <Mic />
+              )}
+            </Button>
+          )}
           {text || !onCall ? (
             <Button
               type="submit"
@@ -126,5 +157,20 @@ export function Composer({
         </div>
       </div>
     </form>
+  );
+}
+
+/** Five bouncing bars: the voice conversation is live. */
+function Waveform() {
+  return (
+    <span aria-hidden="true" className="flex h-4 items-center gap-[3px]">
+      {[0, 1, 2, 3, 4].map((bar) => (
+        <span
+          key={bar}
+          className="voice-eq-bar h-4 w-[3px] rounded-full bg-current"
+          style={{ animationDelay: `${bar * 140}ms` }}
+        />
+      ))}
+    </span>
   );
 }
