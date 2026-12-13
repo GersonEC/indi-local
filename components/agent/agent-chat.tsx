@@ -16,10 +16,12 @@ import { Messages } from "@/components/agent/messages";
 import { SuggestionChips } from "@/components/agent/suggestion-chips";
 import { suggestionsFor } from "@/components/agent/suggestions";
 import { Button } from "@/components/ui/button";
-import type { Stop } from "@/components/milano/giro";
-import { buildPlan } from "@/components/milano/plan";
+import { sameStops, useGiro, type Stop } from "@/components/milano/giro";
+import { categoriesOf } from "@/components/milano/filters";
+import { editItinerary, placesOf } from "@/components/milano/edit-plan";
+import { buildPlan, planFromPlaces, type Plan } from "@/components/milano/plan";
 import { tripPreferences, type TripPreferences } from "@/components/milano/preferences";
-import { searchGuides, searchPlaces } from "@/components/milano/search";
+import { searchGuides, searchPlaces, type PlaceHit } from "@/components/milano/search";
 import { loadSavedProfile } from "@/components/onboarding/saved";
 import { cn } from "@/lib/utils";
 import {
@@ -54,11 +56,71 @@ type AgentChatProps = {
   /** The itinerary the assistant chose, day by day, for the map. */
   /** `approved`: the visitor already chose this itinerary, so it is saved as theirs. */
   onPlan?: (days: Stop[][], approved?: boolean) => void;
+  /** The visitor is on a page without this chat. It is hidden, and a voice conversation stops. */
+  away?: boolean;
+  /** The itinerary the assistant has on the map, day by day, which edits start from. */
+  shown?: Stop[][] | null;
   /** A message to send as soon as the chat appears, e.g. from the onboarding button. */
   startWith?: string;
   /** The message in `startWith` has been sent, so it can be forgotten. */
   onStarted?: () => void;
 };
+
+/**
+ * A tool that fails tells the agent so, in words it can pass on, instead of
+ * leaving the conversation without an answer.
+ */
+function safely<P>(name: string, tool: (parameters: P) => Promise<string>) {
+  return async (parameters: P) => {
+    try {
+      return await tool(parameters);
+    } catch (error) {
+      console.error(`The ${name} tool failed`, error);
+      return JSON.stringify({ error: true, note: "That did not work on the visitor's device. Say so briefly and offer to try again." });
+    }
+  };
+}
+
+/** A place as the agent reads it in an itinerary. */
+function describe(place: PlaceHit, number: number) {
+  return {
+    number,
+    id: place.id,
+    name: place.name,
+    recommendedBy: place.localName,
+    tagline: place.tagline,
+    themes: categoriesOf(place.id),
+  };
+}
+
+function describeStops(places: PlaceHit[]) {
+  return places.map((place, i) => describe(place, i + 1));
+}
+
+/** Days of places, numbered 1, 2, 3... straight through, the way the map numbers them. */
+function describeDays(days: PlaceHit[][]) {
+  let number = 0;
+  return days.map((places, i) => ({ day: i + 1, stops: places.map((place) => describe(place, ++number)) }));
+}
+
+/** A plan's days with each stop's number on the map, and what the agent needs to talk about it. */
+function numberedDays(plan: Plan) {
+  let number = 0;
+  return plan.days.map((day) => ({
+    day: day.day,
+    stops: day.stops.map(({ place, slot }) => ({
+      number: ++number,
+      id: place.id,
+      name: place.name,
+      time: slot,
+      recommendedBy: place.localName,
+      tagline: place.tagline,
+      themes: categoriesOf(place.id),
+      bestTime: place.when,
+      localTip: place.note,
+    })),
+  }));
+}
 
 /**
  * The assistant on the Milano pages: a bubble docked in the bottom right
@@ -72,6 +134,8 @@ export function AgentChat({
   onChoosing,
   onPlan,
   onOpenChange,
+  away = false,
+  shown = null,
   startWith,
   onStarted,
 }: AgentChatProps) {
@@ -84,7 +148,13 @@ export function AgentChat({
    */
   const [open, setOpen] = useState(false);
   /** The visitor already chose the AI itinerary, so the chat shows it being made instead of the default welcome. */
-  const [launched] = useState(Boolean(startWith));
+  const [launching, setLaunching] = useState(Boolean(startWith));
+  // The itinerary is on its way until it arrives; if it never does, stop waiting.
+  useEffect(() => {
+    if (!launching) return;
+    const timer = setTimeout(() => setLaunching(false), LAUNCH_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [launching]);
   /** A pinned chat stays open: nothing minimizes it, not even View on map. */
   const [pinned, setPinned] = useState(false);
   const pinnedRef = useRef(pinned);
@@ -235,11 +305,56 @@ export function AgentChat({
    * the places on the map. What the visitor asked for wins; what they did not
    * say comes from their saved interests.
    */
+  // What the tools below read when they run: the visitor's saved itinerary and
+  // the one the assistant has on the map, as they are now rather than when
+  // the tools were handed to the conversation.
+  const giro = useGiro(city);
+  const savedRef = useRef(giro.stops);
+  const shownRef = useRef(shown);
+  useEffect(() => {
+    savedRef.current = giro.stops;
+    shownRef.current = shown;
+  });
+
+  /** The itinerary the visitor is looking at, which edits start from, and whether it is theirs already. */
+  const currentItinerary = useCallback((): { kind: "saved" | "proposal"; days: Stop[][] } | null => {
+    const saved = savedRef.current;
+    const proposal = shownRef.current;
+    if (proposal && proposal.flat().length > 0) {
+      if (sameStops(proposal.flat(), saved)) return { kind: "saved", days: proposal };
+      // A proposal whose places are all saved has been kept already.
+      if (!proposal.flat().every((stop) => saved.some((own) => own.id === stop.id))) return { kind: "proposal", days: proposal };
+    }
+    return saved.length > 0 ? { kind: "saved", days: [saved] } : null;
+  }, []);
+
+  /** Puts an itinerary on the map, and steps the chat aside so the visitor can see it. */
+  const presentPlan = useCallback(
+    (plan: Plan, approved: boolean, notice: string) => {
+      dispatch({ type: "message", id: `plan-${Date.now()}`, role: "notice", text: notice, at: Date.now() });
+      // The itinerary lives on the map, in its panel and the bar along the bottom,
+      // so the chat steps aside to leave them in view.
+      if (!pinnedRef.current) setOpen(false);
+      setLaunching(false);
+      planRef.current?.(
+        plan.days.map((day) => day.stops.map(({ stop }) => stop)),
+        approved,
+      );
+    },
+    [],
+  );
+
+  /**
+   * The agent's `create_itinerary` client tool: builds a day-by-day plan from
+   * the places on the map. What the visitor asked for wins; what they did not
+   * say comes from their saved interests.
+   */
   const createItineraryTool = useCallback(
     async (parameters: {
       interests?: string;
       days?: number;
       pace?: string;
+      stopsPerDay?: number;
       local?: string;
     }) => {
       const saved = await getSavedPreferences();
@@ -250,11 +365,14 @@ export function AgentChat({
           days:
             typeof parameters?.days === "number" ? parameters.days : undefined,
           pace: parameters?.pace,
+          stopsPerDay:
+            typeof parameters?.stopsPerDay === "number" ? parameters.stopsPerDay : undefined,
           local: parameters?.local,
         },
         saved,
       );
       if (plan.stops.length === 0) {
+        setLaunching(false);
         return JSON.stringify({
           count: 0,
           note: "No itinerary could be built from the places on the map. Say so and ask what the visitor likes.",
@@ -262,22 +380,9 @@ export function AgentChat({
       }
       const stops = `${plan.stops.length} ${plan.stops.length === 1 ? "stop" : "stops"}`;
       const days = plan.days.length > 1 ? `${plan.days.length} days, ` : "";
-      dispatch({
-        type: "message",
-        id: `plan-${Date.now()}`,
-        role: "notice",
-        text: `Your itinerary is on the map: ${days}${stops}.`,
-        at: Date.now(),
-      });
-      // The itinerary lives on the map, in its panel and the bar along the bottom,
-      // so the chat steps aside to leave them in view.
-      if (!pinnedRef.current) setOpen(false);
       const approved = approveFirstPlan.current;
       approveFirstPlan.current = false;
-      planRef.current?.(
-        plan.days.map((day) => day.stops.map(({ stop }) => stop)),
-        approved,
-      );
+      presentPlan(plan, approved, `Your itinerary is on the map: ${days}${stops}.`);
       const asked =
         typeof parameters?.days === "number"
           ? Math.min(Math.max(Math.round(parameters.days), 1), 4)
@@ -297,26 +402,100 @@ export function AgentChat({
           (approved
             ? "The visitor asked for this itinerary themselves, so it is already saved as their itinerary. The chat has closed so they can see it on the map, with the stops listed day by day in a panel beside it. Do not mention any buttons. Do not repeat the interests or list the places. Reply with one short sentence saying it is saved and on the map, and invite changes such as fewer stops, another guide or another theme."
             : "The chat has closed so the visitor can see the itinerary on the map, with the stops listed day by day in a panel beside it. The bar along the bottom of the map lets them keep it: Approva itinerario when they have nothing saved yet, otherwise Aggiungi, which puts these after what they saved, or Sostituisci, which replaces it. Nothing changes until they press one. Do not repeat the interests or list the places. Reply with one short sentence that invites changes, such as fewer stops, another guide or another theme.") +
+          " The stops are numbered as the visitor sees them, so when they say \"stop 3\" they mean number 3 below. To change one stop, call edit_itinerary rather than making the whole itinerary again." +
           (plan.matched
             ? ""
             : " Nothing on the map matched exactly, so say these are highlights and ask what they would like instead.") +
           (asked !== null && plan.days.length < asked
             ? ` The map only had enough matching places for ${plan.days.length} day${plan.days.length === 1 ? "" : "s"}; say so.`
             : ""),
-        plan: plan.days.map((day) => ({
-          day: day.day,
-          stops: day.stops.map(({ place, slot }) => ({
-            name: place.name,
-            time: slot,
-            recommendedBy: place.localName,
-            tagline: place.tagline,
-            bestTime: place.when,
-            localTip: place.note,
-          })),
-        })),
+        plan: numberedDays(plan),
       });
     },
-    [city, getSavedPreferences],
+    [city, getSavedPreferences, presentPlan],
+  );
+
+  /**
+   * The agent's `get_my_itinerary` client tool: what the visitor has saved,
+   * and the itinerary on the map that they have not saved yet, with the
+   * numbers they see on the map.
+   */
+  const getMyItineraryTool = useCallback(async () => {
+    const saved = savedRef.current;
+    const current = currentItinerary();
+    const proposal = current?.kind === "proposal" ? current.days : null;
+    if (!current) {
+      return JSON.stringify({
+        savedStops: 0,
+        note: "The visitor has no itinerary yet, saved or on the map. Offer to create one with create_itinerary.",
+      });
+    }
+    return JSON.stringify({
+      savedStops: saved.length,
+      saved: describeStops(placesOf([saved])[0] ?? []),
+      proposalOnTheMap: proposal ? describeDays(placesOf(proposal)) : null,
+      note: proposal
+        ? "The visitor has an itinerary from you on the map that they have not saved yet; edit_itinerary changes that one. The numbers are the ones on the map."
+        : "This is the itinerary the visitor saved; edit_itinerary changes it. The numbers are the ones on the map and in the bar at the bottom.",
+    });
+  }, [currentItinerary]);
+
+  /**
+   * The agent's `edit_itinerary` client tool: takes stops out, swaps them for
+   * similar places, or adds one, on the itinerary the visitor is looking at.
+   * Everything else stays as it was.
+   */
+  const editItineraryTool = useCallback(
+    async (parameters: { remove?: string; replace?: string; add?: string; like?: string; trim?: number }) => {
+      const current = currentItinerary();
+      if (!current) {
+        return JSON.stringify({
+          changed: false,
+          note: "There is no itinerary to change yet. Offer to create one with create_itinerary.",
+        });
+      }
+      const edit = editItinerary(placesOf(current.days), {
+        remove: String(parameters?.remove ?? ""),
+        replace: String(parameters?.replace ?? ""),
+        add: String(parameters?.add ?? ""),
+        like: String(parameters?.like ?? ""),
+        trim: typeof parameters?.trim === "number" ? parameters.trim : undefined,
+      });
+      const changes = edit.removed.length + edit.swapped.length + edit.added.length;
+      if (changes === 0 || edit.days.length === 0) {
+        return JSON.stringify({
+          changed: false,
+          problems: edit.problems,
+          note: "Nothing was changed. Tell the visitor why in one sentence and offer what you can do instead.",
+        });
+      }
+      const plan = planFromPlaces(city, edit.days);
+      const saved = current.kind === "saved";
+      const parts = [
+        ...edit.removed.map((place) => `removed ${place.name}`),
+        ...edit.swapped.map((swap) => `${swap.out.name} is now ${swap.in.name}`),
+        ...edit.added.map((place) => `added ${place.name}`),
+      ];
+      const notice = `${saved ? "Your itinerary was updated" : "The itinerary was updated"}: ${parts.join(", ")}.`;
+      presentPlan(plan, saved, notice);
+      return JSON.stringify({
+        changed: true,
+        removed: edit.removed.map((place) => place.name),
+        swapped: edit.swapped.map((swap) => ({ was: swap.out.name, now: swap.in.name, because: "similar themes, close by" })),
+        added: edit.added.map((place) => place.name),
+        problems: edit.problems,
+        stops: plan.stops.length,
+        travelBetweenStops: { km: Math.round(plan.travel.km * 10) / 10, minutes: plan.travel.minutes },
+        updatedTheirSavedItinerary: saved,
+        note:
+          (saved
+            ? "This changed the itinerary the visitor saved. The one before is kept: Precedente on the map brings it back. "
+            : "This changed the itinerary on the map that they have not saved yet; the bar at the bottom lets them keep it. ") +
+          "The chat has closed so they can see it on the map. The stops are renumbered from 1 as listed below. Say in one short sentence what changed, using place names, and mention anything in problems.",
+        plan: numberedDays(plan),
+      });
+    },
+    [city, currentItinerary, presentPlan],
   );
 
   // The map moves its own panel aside while the chat is open.
@@ -344,6 +523,8 @@ export function AgentChat({
         search_places: searchPlacesTool,
         search_guides: searchGuidesTool,
         create_itinerary: createItineraryTool,
+        get_my_itinerary: (parameters: Record<string, never>) => safely("get_my_itinerary", getMyItineraryTool)(parameters),
+        edit_itinerary: (parameters: Parameters<typeof editItineraryTool>[0]) => safely("edit_itinerary", editItineraryTool)(parameters),
       }}
       onMessage={({ message, role, event_id, response_id }) => {
         if (role === "agent") {
@@ -425,7 +606,14 @@ export function AgentChat({
           startWith={startWith}
           onStarted={onStarted}
           preferences={getSavedPreferences}
-          launching={launched && messages.length === 0}
+          launching={launching && messages.length === 0}
+          working={launching}
+          away={away}
+          onLaunch={() => {
+            // A fresh request from onboarding is the visitor's own decision again.
+            approveFirstPlan.current = true;
+            setLaunching(true);
+          }}
           onChoosing={onChoosing}
           onUserMessage={(text, hidden) => {
             typed.current = { text, sentAt: Date.now() };
@@ -451,6 +639,9 @@ export function AgentChat({
 }
 
 /** A typed request that the assistant will answer with an itinerary. */
+/** How long to wait for an itinerary asked for from another page before showing the chat as it is. */
+const LAUNCH_TIMEOUT_MS = 30_000;
+
 const ASKS_FOR_PLAN = /itinerar|\bplan\b|\btrip\b|\broute\b|day out/i;
 
 type AgentChatPanelProps = {
@@ -466,8 +657,14 @@ type AgentChatPanelProps = {
   /** A message to send once, as soon as the panel is up. */
   startWith?: string;
   onStarted?: () => void;
-  /** An itinerary is being made for a visitor who asked for it up front. */
+  /** An itinerary is being made for a visitor who asked for it up front, and there is nothing else in the chat yet. */
   launching: boolean;
+  /** An itinerary is being made for a visitor who asked for it up front. */
+  working: boolean;
+  /** The chat is hidden because the visitor is on another page. */
+  away: boolean;
+  /** A request from another page has been taken up. */
+  onLaunch: () => void;
   /** Tells the map whether the assistant is choosing places, so it can show it. */
   onChoosing?: (choosing: boolean) => void;
   /** Their saved planning details, to suggest an itinerary from them. */
@@ -487,6 +684,9 @@ function AgentChatPanel({
   startWith,
   onStarted,
   launching,
+  working,
+  away,
+  onLaunch,
   onChoosing,
   preferences,
   onUserMessage,
@@ -528,7 +728,7 @@ function AgentChatPanel({
   const lastMessage = messages[messages.length - 1];
   const choosing =
     !problem &&
-    (launching ||
+    (working ||
       (thinking && isConnected && lastMessage?.role === "user" && ASKS_FOR_PLAN.test(lastMessage.text)));
   useEffect(() => {
     onChoosing?.(choosing);
@@ -721,12 +921,22 @@ function AgentChatPanel({
   // once, as if the visitor had typed it.
   const started = useRef(false);
   useEffect(() => {
+    // The address is cleaned once the request is taken up, which makes the
+    // next request from another page new again.
+    if (!startWith) started.current = false;
     if (!startWith || started.current) return;
     started.current = true;
     onStarted?.();
+    onLaunch();
     handleSend(startWith, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, [startWith]);
+
+  // A voice conversation does not carry on, with the microphone open, behind
+  // a page that has no chat.
+  useEffect(() => {
+    if (away && sessionKind === "voice" && isConnected) endSession();
+  }, [away, sessionKind, isConnected, endSession]);
 
   function handleCancel() {
     if (pending.current) {

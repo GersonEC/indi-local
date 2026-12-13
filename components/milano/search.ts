@@ -114,6 +114,14 @@ function toHit(entry: Indexed): PlaceHit {
   return { id, name, tagline, body, localId, localName, theme, city, poster, when, note, lat, lng };
 }
 
+const BY_ID = new Map(INDEX.map((entry) => [entry.id, entry]));
+
+/** The place with this id, wherever it is on the maps. */
+export function placeById(id: string): PlaceHit | null {
+  const entry = BY_ID.get(id);
+  return entry ? toHit(entry) : null;
+}
+
 export type PlaceQuery = {
   /** The map to search, by slug. */
   city: string;

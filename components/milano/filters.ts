@@ -76,6 +76,11 @@ export function inCategories(placeId: string, chosen: readonly CategoryId[]): bo
   return chosen.some((id) => of?.has(id));
 }
 
+/** The categories a place falls under. */
+export function categoriesOf(placeId: string): CategoryId[] {
+  return [...(OF_PLACE.get(placeId) ?? [])];
+}
+
 /** How many of these places each category has, so a chip can say what it would show. */
 export function countByCategory(placeIds: readonly string[]): Record<CategoryId, number> {
   const counts = Object.fromEntries(CATEGORIES.map(({ id }) => [id, 0])) as Record<CategoryId, number>;

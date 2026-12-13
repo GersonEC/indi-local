@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useRouter, useSearchParams, useSelectedLayoutSegments } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AgentChat } from "@/components/agent/agent-chat";
 import { ITINERARY_PROMPT } from "@/components/agent/suggestions";
 import { destinationById } from "@/components/destinations/catalog";
@@ -12,9 +12,12 @@ import { cityData, cityHref, type CityData } from "./city-data";
 import { stopOf, useGiro, type Stop } from "./giro";
 
 /**
- * The assistant for every page under /cities/<city>: the map, the guides'
- * profile pages and the itinerary. It lives in the cities layout, so the
- * conversation survives moving between them.
+ * The assistant for the app: the map, the guides' profile pages and the
+ * itinerary of a city. It lives in the layout above every page, so the
+ * conversation survives moving between them, and also leaving them for the
+ * list of cities, onboarding or the home page. Away from a map with the chat
+ * the chat is hidden, not closed: its history, its connection and the
+ * itinerary on the map are all still there when the visitor comes back.
  *
  * The cards in the chat ask the map to do something: highlight a place, or
  * open a guide. When the visitor is on the map the request is applied right
@@ -94,8 +97,15 @@ export function CityAssistant({ children }: { children: ReactNode }) {
   const count = useRef(0);
   // Under /cities: ["milano"] on the map, ["milano", "iris"] on a profile,
   // ["milano", "itinerario"] on the itinerary, [] on the list of cities.
-  const [slug, page] = useSelectedLayoutSegments();
+  // Anywhere else in the app there is no city.
+  const [section, ...segments] = usePathname().split("/").filter(Boolean);
+  const [slug, page] = section === "cities" ? segments : [];
   const city = cityData(slug);
+  // The map with the chat the visitor last had open. The chat is kept for it
+  // while the visitor looks at anything else.
+  const [chatCity, setChatCity] = useState<CityData | null>(null);
+  if (city?.chat && chatCity?.slug !== city.slug) setChatCity(city);
+  const away = chatCity !== null && city?.slug !== chatCity.slug;
   const mapHref = city ? cityHref(city.slug) : null;
 
   const ask = useCallback(
@@ -142,18 +152,30 @@ export function CityAssistant({ children }: { children: ReactNode }) {
   const launchPlan = useCallback(() => planHere(true), [planHere]);
 
   const value = useMemo(
-    () => ({ request, done, choosing, chatOpen, preview: plan.days, previewToken: plan.token, clearPreview, createPlan }),
-    [request, done, choosing, chatOpen, plan, clearPreview, createPlan],
+    () => ({
+      request,
+      done,
+      choosing: choosing && !away,
+      chatOpen: chatOpen && !away,
+      preview: plan.days,
+      previewToken: plan.token,
+      clearPreview,
+      createPlan,
+    }),
+    [request, done, choosing, chatOpen, away, plan, clearPreview, createPlan],
   );
 
   return (
     <AssistantContext.Provider value={value}>
       {children}
-      {city?.chat ? (
-        <div className="contents print:hidden">
+      {chatCity ? (
+        <div className={away ? "hidden" : "contents print:hidden"}>
           <Suspense fallback={null}>
             <Chat
-              city={city.slug}
+              key={chatCity.slug}
+              city={chatCity.slug}
+              away={away}
+              shown={plan.days}
               onViewOnMap={(id) => ask("place", id)}
               onShowGuide={(id) => ask("guide", id)}
               onChoosing={setChoosing}
@@ -173,6 +195,10 @@ export function CityAssistant({ children }: { children: ReactNode }) {
 
 type ChatProps = {
   city: string;
+  /** The visitor is somewhere without this chat: it is hidden, and any voice session stops. */
+  away: boolean;
+  /** The itinerary the assistant has on the map, day by day. */
+  shown: Stop[][] | null;
   onViewOnMap: (placeId: string) => void;
   onShowGuide: (guideId: string) => void;
   onChoosing: (choosing: boolean) => void;
@@ -181,11 +207,13 @@ type ChatProps = {
 };
 
 /** The chat, with the message the URL asks it to start with, if any. */
-function Chat({ city, onViewOnMap, onShowGuide, onChoosing, onPlan, onOpenChange }: ChatProps) {
+function Chat({ city, away, shown, onViewOnMap, onShowGuide, onChoosing, onPlan, onOpenChange }: ChatProps) {
   const requested = LAUNCH_PROMPTS[useSearchParams().get(LAUNCH_PARAM) ?? ""];
   return (
     <AgentChat
       city={city}
+      away={away}
+      shown={shown}
       onViewOnMap={onViewOnMap}
       onShowGuide={onShowGuide}
       onChoosing={onChoosing}

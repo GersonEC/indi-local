@@ -1,0 +1,37 @@
+{
+    "description": "Change the itinerary the visitor already has, keeping everything else as it is: take stops out, swap stops for similar places, or add a place. Call this when they say things like 'remove 3 and 4', 'find another place like 4', 'swap the bar for something calmer', 'add a coffee stop', 'fewer stops'. Stops are numbered as the visitor sees them on the map and in the bottom bar, counting straight through the days (1, 2, 3...). Pass numbers or place names. Use it instead of create_itinerary whenever an itinerary exists and the visitor wants it changed, not rebuilt. If you are not sure what is in their itinerary, call get_my_itinerary first. The client shows the result on the map, closes the chat so it is in view, and returns what changed.",
+    "dynamic_variables": {
+        "dynamic_variable_placeholders": {}
+    },
+    "expects_response": true,
+    "name": "edit_itinerary",
+    "parameters": {
+        "description": "What to change in the itinerary",
+        "properties": {
+            "remove": {
+                "type": "string",
+                "description": "Stops to take out: their numbers or names, separated by commas, e.g. '3, 4' or 'Gesto'. Leave out if not removing anything."
+            },
+            "replace": {
+                "type": "string",
+                "description": "Stops to swap for a similar place: their numbers or names, separated by commas, e.g. '4'. The client picks a place with similar themes close by. Leave out if not swapping anything."
+            },
+            "like": {
+                "type": "string",
+                "description": "Only with replace, in English: what the new place should be like if the visitor said, e.g. 'quiet coffee', 'rooftop'. Leave out otherwise."
+            },
+            "add": {
+                "type": "string",
+                "description": "A place to add, in English keywords, e.g. 'coffee' or 'rooftop bar'. One place is added, where it costs the least walking. Leave out if not adding anything."
+            },
+            "trim": {
+                "type": "integer",
+                "description": "How many stops to drop when the visitor wants fewer stops without saying which, e.g. 1 or 2. The client drops the ones that cost the most walking. Leave out when they name the stops (use remove)."
+            }
+        },
+        "required": [],
+        "type": "object"
+    },
+    "response_timeout_secs": 30,
+    "type": "client"
+}

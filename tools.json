@@ -19,6 +19,16 @@
             "type": "client",
             "config": "tool_configs\\create-itinerary.json",
             "id": "tool_3401m9p372g9f90as2dj0mkj8cak"
+        },
+        {
+            "type": "client",
+            "config": "tool_configs\\edit-itinerary.json",
+            "id": "tool_6201m9qzrs2mfp8bvack4z4yhrej"
+        },
+        {
+            "type": "client",
+            "config": "tool_configs\\get-my-itinerary.json",
+            "id": "tool_9101m9qzrs88ff4baa6est2190jc"
         }
     ]
 }

@@ -1,5 +1,5 @@
 {
-    "description": "Create a day-by-day itinerary in Milano from the places the guides recommend on the map. Call this IMMEDIATELY whenever the visitor asks to plan, build or create an itinerary, a trip, a day out or a route, or accepts your offer of one. Do not ask them questions first: the client already has the interests, days and pace they saved in their passport (their onboarding answers) and fills them in. Pass interests, days, pace or local only if the visitor said them in this conversation; otherwise leave them all empty. The client shows the itinerary on the map, closes the chat so it is in view, and returns the stops.",
+    "description": "Create a day-by-day itinerary in Milano from the places the guides recommend on the map. Call this IMMEDIATELY whenever the visitor asks to plan, build or create an itinerary, a trip, a day out or a route, or accepts your offer of one. Do not ask them questions first: the client already has the interests, days and pace they saved in their passport (their onboarding answers) and fills them in. Pass interests, days, pace, stopsPerDay or local only if the visitor said them in this conversation; otherwise leave them all empty. The client shows the itinerary on the map, closes the chat so it is in view, and returns the stops, numbered the way the visitor sees them. To change an itinerary that already exists, use edit_itinerary instead of making a new one.",
     "dynamic_variables": {
         "dynamic_variable_placeholders": {}
     },
@@ -28,6 +28,10 @@
             "local": {
                 "type": "string",
                 "description": "Only places recommended by this guide, by name, e.g. 'Iris'. Leave it out for all guides."
+            },
+            "stopsPerDay": {
+                "type": "integer",
+                "description": "How many places a day has, from 1 to 6, only if the visitor asked for more or fewer stops (for example 'fewer stops' means one less than before). Leave it out otherwise: the pace sets a usual number."
             }
         },
         "required": [],

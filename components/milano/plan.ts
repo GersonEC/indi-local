@@ -48,6 +48,8 @@ export type PlanRequest = {
   interests?: string;
   days?: number;
   pace?: string;
+  /** How many places a day has, 1 to 6. Wins over `pace`, which only sets a usual number. */
+  stopsPerDay?: number;
   /** Only this guide's places, by name or id. */
   local?: string;
 };
@@ -55,9 +57,10 @@ export type PlanRequest = {
 const STOPS_PER_DAY = { relaxed: 3, balanced: 4, intense: 5 } as const;
 const MAX_STOPS = 12;
 const MAX_DAYS = 4;
+const MAX_PER_DAY = 6;
 
 /** True when the place is in the area a trip on this map stays in. A map without one keeps everything. */
-function inCore(city: string, place: PlaceHit): boolean {
+export function inCore(city: string, place: PlaceHit): boolean {
   const core = cityData(city)?.core;
   return !core || (Math.abs(place.lat - core.lat) < core.dLat && Math.abs(place.lng - core.lng) < core.dLng);
 }
@@ -145,7 +148,7 @@ export function travelOf(stops: Stop[]): Travel {
   return { km, minutes };
 }
 
-function asStop(place: PlaceHit): Stop {
+export function asStop(place: PlaceHit): Stop {
   return { id: place.id, name: place.name, tagline: place.tagline, lat: place.lat, lng: place.lng, localId: place.localId };
 }
 
@@ -165,7 +168,10 @@ export function buildPlan(city: string, request: PlanRequest, saved: TripPrefere
 
   const days = clampDays(request.days) ?? clampDays(saved?.days) ?? 1;
   const pace = paceOf(request.pace) ?? saved?.pace ?? "balanced";
-  const perDay = STOPS_PER_DAY[pace];
+  const perDay =
+    typeof request.stopsPerDay === "number" && Number.isFinite(request.stopsPerDay)
+      ? Math.min(Math.max(Math.trunc(request.stopsPerDay), 1), MAX_PER_DAY)
+      : STOPS_PER_DAY[pace];
   const wanted = Math.min(days * perDay, MAX_STOPS);
 
   let ranked = rankPlaces(city, tokens, request.local);
@@ -205,4 +211,30 @@ export function buildPlan(city: string, request: PlanRequest, saved: TripPrefere
         : [];
   const travel = planDays.reduce((sum, day) => ({ km: sum.km + day.travel.km, minutes: sum.minutes + day.travel.minutes }), { km: 0, minutes: 0 });
   return { city, days: planDays, travel, stops: planDays.flatMap((day) => day.stops), basedOn, fromProfile: useProfile && matched, pace, daysWanted: days, matched };
+}
+
+/**
+ * A plan around places that were already chosen, in the order given, for when
+ * an itinerary is edited rather than made again. Slots and travel are worked
+ * out again; what the plan is based on is kept from the plan it came from.
+ */
+export function planFromPlaces(city: string, days: PlaceHit[][], like?: Pick<Plan, "basedOn" | "fromProfile" | "pace" | "matched"> | null): Plan {
+  const planDays: PlanDay[] = days
+    .filter((places) => places.length > 0)
+    .map((places, i) => {
+      const stops = places.map((place): PlanStop => ({ place, stop: asStop(place), slot: slotOf(place) }));
+      return { day: i + 1, stops, travel: travelOf(stops.map((entry) => entry.stop)) };
+    });
+  const travel = planDays.reduce((sum, day) => ({ km: sum.km + day.travel.km, minutes: sum.minutes + day.travel.minutes }), { km: 0, minutes: 0 });
+  return {
+    city,
+    days: planDays,
+    travel,
+    stops: planDays.flatMap((day) => day.stops),
+    basedOn: like?.basedOn ?? [],
+    fromProfile: like?.fromProfile ?? false,
+    pace: like?.pace ?? "balanced",
+    daysWanted: planDays.length,
+    matched: like?.matched ?? true,
+  };
 }

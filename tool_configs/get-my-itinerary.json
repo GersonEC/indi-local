@@ -1,0 +1,16 @@
+{
+    "description": "Read the visitor's itinerary: the places they saved, and the itinerary you made that is on the map but not saved yet, with their stop numbers. Call this when the visitor refers to their itinerary or to a stop by number and you do not know what it is, for example 'what is stop 4?' or 'what's in my itinerary?'. Takes no parameters.",
+    "dynamic_variables": {
+        "dynamic_variable_placeholders": {}
+    },
+    "expects_response": true,
+    "name": "get_my_itinerary",
+    "parameters": {
+        "description": "No parameters",
+        "properties": {},
+        "required": [],
+        "type": "object"
+    },
+    "response_timeout_secs": 30,
+    "type": "client"
+}
