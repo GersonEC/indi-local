@@ -12,6 +12,7 @@
     "@elevenlabs/elevenlabs-js": "^2.82.0",
     "@elevenlabs/react": "^1.26.3",
     "@neondatabase/serverless": "^1.2.2",
+    "@vercel/analytics": "^2.0.1",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "date-fns": "^4.4.0",

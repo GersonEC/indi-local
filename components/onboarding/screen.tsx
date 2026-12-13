@@ -452,7 +452,7 @@ export function StepScreen({ flow }: { flow: Onboarding }) {
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    flow.submit();
+    void flow.submit();
   }
 
   return (
@@ -980,7 +980,8 @@ function StepActions({ flow }: { flow: Onboarding }) {
   return (
     <Actions
       flow={flow}
-      submitLabel={flow.step === "contact" ? "Conferma" : "Continua"}
+      submitLabel={flow.step === "contact" ? (flow.saving ? "Salvo…" : "Conferma") : "Continua"}
+      submitDisabled={flow.saving}
       skipLabel={flow.step === "proof" ? "Nel weekend" : "Salta"}
     />
   );

@@ -52,3 +52,29 @@ export async function saveCityLead(email: string, place: { id: number; name: str
 
   return { ok: true as const, email: value };
 }
+
+/** Store a local who finished the contact step. Saving again with the same contact refreshes the profile. */
+export async function saveLocal(input: { name: string; channel: string; contact: string; answers: unknown }) {
+  const name = shortText(input?.name, 200);
+  if (name.length < 2) return { ok: false as const };
+  const channel = input?.channel === "whatsapp" ? "whatsapp" : input?.channel === "email" ? "email" : null;
+  if (!channel) return { ok: false as const };
+  const raw = shortText(input?.contact, 320);
+  const contact = channel === "email" ? raw.toLowerCase() : raw;
+  if (channel === "email" && !EMAIL.test(contact)) return { ok: false as const };
+  if (channel === "whatsapp" && contact.replace(/\D/g, "").length < 8) return { ok: false as const };
+  const answers = JSON.stringify(input?.answers ?? {});
+  if (answers.length > 20_000) return { ok: false as const };
+
+  const sql = db();
+  if (!sql) return { ok: false as const };
+
+  await sql`
+    insert into locals (name, channel, contact, answers)
+    values (${name}, ${channel}, ${contact}, ${answers}::jsonb)
+    on conflict (channel, contact) do update
+      set name = excluded.name, answers = excluded.answers, updated_at = now()
+  `;
+
+  return { ok: true as const };
+}

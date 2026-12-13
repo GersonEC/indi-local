@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { saveLocal } from "@/lib/leads";
 import {
   type Answers,
   type Issue,
@@ -29,6 +30,7 @@ export function useOnboarding(saved: SavedProfile | null) {
   const [issue, setIssue] = useState<Issue | null>(null);
   const [live, setLive] = useState(false);
   const [epoch, setEpoch] = useState(0);
+  const [saving, setSaving] = useState(false);
   const snapshot = useRef(JSON.stringify({ answers: resumed.answers, index: resumed.index }));
 
   useEffect(() => {
@@ -81,11 +83,26 @@ export function useOnboarding(saved: SavedProfile | null) {
     setIssue(validate(step, next));
   }
 
-  function submit() {
+  async function submit() {
+    if (saving) return false;
     const next = validate(step, answers);
     if (next) {
       fail(next);
       return false;
+    }
+    if (step === "contact") {
+      setSaving(true);
+      const result = await saveLocal({
+        name: answers.name,
+        channel: answers.channel,
+        contact: answers.contact,
+        answers,
+      }).catch(() => ({ ok: false as const }));
+      setSaving(false);
+      if (!result.ok) {
+        fail({ field: "contact", message: "Non siamo riusciti a salvare il contatto. Riprova." });
+        return false;
+      }
     }
     setIssue(null);
     setLive(false);
@@ -123,6 +140,7 @@ export function useOnboarding(saved: SavedProfile | null) {
     step,
     issue,
     epoch,
+    saving,
     optional: skippable(step, answers),
     update,
     onEdit,
