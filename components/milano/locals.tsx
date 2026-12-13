@@ -7,7 +7,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useSavedProfile } from "@/components/onboarding/saved";
 import { cn } from "@/lib/utils";
 import { useMapRequest } from "./assistant";
+import { CategoryFilters } from "./category-filters";
 import { CityMap, type MapFocus, type MapPadding, type Pin } from "./city-map";
+import { countByCategory, inCategories, type CategoryId } from "./filters";
 import { localOf, stopOf, useGiro, type Giro, type Stop } from "./giro";
 import { formatKm, formatMinutes, ITINERARY_HREF } from "./itinerary";
 import { AllPanel, Avatar, LocalPanel } from "./local-panel";
@@ -41,9 +43,9 @@ const CITY: Stop[] = ALL.filter((s) => Math.abs(s.lat - 45.4642) < 0.08 && Math.
 /** With the chat open on a wide screen, the guide panel is on the left and the chat on the right, so the map keeps clear of both. */
 function padding(width: number, chatOpen: boolean): MapPadding {
   if (width >= 768) {
-    return chatOpen ? { topLeft: [500, 140], bottomRight: [480, 100] } : { topLeft: [40, 140], bottomRight: [440, 100] };
+    return chatOpen ? { topLeft: [500, 190], bottomRight: [480, 100] } : { topLeft: [40, 190], bottomRight: [440, 100] };
   }
-  return { topLeft: [16, 130], bottomRight: [16, 440] };
+  return { topLeft: [16, 180], bottomRight: [16, 440] };
 }
 
 export function MilanoLocals({ city }: { city: string }) {
@@ -53,7 +55,16 @@ export function MilanoLocals({ city }: { city: string }) {
   const giro = useGiro();
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const local = localId ? localOf(localId) : null;
-  const visible = useMemo(() => (local ? local.places.map((place) => stopOf(local.id, place)) : ALL), [local]);
+  // The filters narrow the places shown on the map, within the guide being looked at.
+  const [categories, setCategories] = useState<CategoryId[]>([]);
+  const inScope = useMemo(() => (local ? local.places.map((place) => stopOf(local.id, place)) : ALL), [local]);
+  const visible = useMemo(() => inScope.filter((stop) => inCategories(stop.id, categories)), [inScope, categories]);
+  const categoryCounts = useMemo(() => countByCategory(inScope.map((stop) => stop.id)), [inScope]);
+  const toggleCategory = useCallback(
+    (id: CategoryId) => setCategories((chosen) => (chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id])),
+    [],
+  );
+  const clearCategories = useCallback(() => setCategories([]), []);
   const focused = focus ? (STOP_BY_ID.get(focus.id) ?? null) : null;
   const { request, done, choosing, chatOpen, preview: chosen, previewToken, clearPreview } = useMapRequest();
   // The assistant's itinerary is a proposal until it becomes the visitor's own;
@@ -154,14 +165,22 @@ export function MilanoLocals({ city }: { city: string }) {
         choosing={choosing}
         onToggle={giro.toggle}
         // A new itinerary frames its own stops once; clearing it leaves the view alone.
-        fitKey={`${local?.id ?? "all"}:${previewToken}:${viewTick}`}
-        fit={framed && framed.length > 0 ? framed : local ? undefined : CITY}
+        fitKey={`${local?.id ?? "all"}:${previewToken}:${viewTick}:${categories.join("+")}`}
+        fit={
+          framed && framed.length > 0
+            ? framed
+            : categories.length > 0 && visible.length > 0
+              ? visible
+              : local
+                ? undefined
+                : CITY
+        }
         padding={(width) => padding(width, chatOpen)}
         focus={focus}
         onClearFocus={clearFocus}
       />
 
-      <div className="mil-float mil-in absolute inset-x-3 top-3 z-10 rounded-3xl bg-background px-3 py-2 md:top-4 md:right-auto md:left-4 md:max-w-[calc(100%-29rem)]">
+      <div className="mil-float mil-in absolute inset-x-3 top-3 z-10 rounded-3xl bg-background px-3 py-2 md:top-4 md:right-auto md:left-4 md:max-w-[calc(100%-31.5rem)]">
         <h1 className="sr-only">{title}</h1>
         <div
           role="group"
@@ -178,6 +197,13 @@ export function MilanoLocals({ city }: { city: string }) {
             />
           ))}
         </div>
+        <CategoryFilters
+          chosen={categories}
+          counts={categoryCounts}
+          shown={visible.length}
+          onToggle={toggleCategory}
+          onClear={clearCategories}
+        />
       </div>
 
       <aside
@@ -185,7 +211,7 @@ export function MilanoLocals({ city }: { city: string }) {
         className={cn(
           "mil-float mil-drawer absolute z-20 flex flex-col overflow-hidden rounded-3xl bg-card max-md:inset-x-3 max-md:bottom-20 max-md:h-[44%] md:bottom-24 md:w-[29rem]",
           // The chat takes the right side while it is open, so the panel moves under the locals bar on the left.
-          chatOpen ? "md:top-[8.5rem] md:left-4" : "md:top-4 md:right-4",
+          chatOpen ? "md:top-[12.75rem] md:left-4" : "md:top-4 md:right-4",
         )}
       >
         <div className="flex min-h-[4.75rem] items-center gap-3 border-b border-border p-4">
