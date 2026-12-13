@@ -156,7 +156,6 @@ export type Platform = (typeof PLATFORMS)[number]["value"];
 export type Followers = (typeof FOLLOWERS)[number]["value"];
 
 export type StepId =
-  | "role"
   | "when"
   | "who"
   | "interests"
@@ -218,6 +217,7 @@ export type SavedProfile = {
 };
 
 export const initialAnswers: Answers = {
+  role: "trip",
   undecided: false,
   from: "",
   to: "",
@@ -263,7 +263,7 @@ const TRAVEL_STEPS: StepId[] = [
 ];
 
 export function buildSteps(answers: Answers): StepId[] {
-  const steps: StepId[] = ["role"];
+  const steps: StepId[] = [];
   if (answers.role === "trip" || answers.role === "both") steps.push(...TRAVEL_STEPS);
   if (answers.role === "both") {
     steps.push("bridge");
@@ -281,7 +281,6 @@ export function skippable(step: StepId, answers: Answers) {
 }
 
 export function progressFor(step: StepId) {
-  if (step === "role") return { label: "Inizio", current: 0, total: 1 };
   if (step === "bridge") return { label: "Poi", current: 1, total: 1 };
   if (step === "bye" || step === "ready") return { label: "Fatto", current: 1, total: 1 };
   const travel = TRAVEL_STEPS.indexOf(step as (typeof TRAVEL_STEPS)[number]);
@@ -295,11 +294,6 @@ export function progressFor(step: StepId) {
 
 export function stepMeta(step: StepId, answers: Answers) {
   switch (step) {
-    case "role":
-      return {
-        title: "Come vuoi usare INDI?",
-        lede: "Le stesse curiosità, da una parte e dall’altra. L’abbinamento viene da lì.",
-      };
     case "when":
       return {
         title: "Quando, e per quanti giorni?",
@@ -416,7 +410,6 @@ export function stepMeta(step: StepId, answers: Answers) {
 }
 
 export const ROW_LABEL: Record<StepId, string> = {
-  role: "Uso",
   when: "Quando",
   who: "Con chi",
   interests: "Voglia",
@@ -490,8 +483,6 @@ function phoneOk(value: string) {
 
 export function answerLabel(step: StepId, answers: Answers): string | null {
   switch (step) {
-    case "role":
-      return labelOf(ROLES, answers.role) ?? null;
     case "when": {
       const parts: string[] = [];
       if (answers.undecided) parts.push("Date da decidere");
@@ -644,8 +635,6 @@ export function tripStops(answers: Answers) {
 
 export function validate(step: StepId, answers: Answers): Issue | null {
   switch (step) {
-    case "role":
-      return answers.role ? null : { field: "role", message: "Scegli da che parte iniziare." };
     case "when":
       if (!answers.undecided && (!answers.from || !answers.to)) {
         return { field: "dates", message: "Aggiungi le date, oppure segna che non le hai ancora." };

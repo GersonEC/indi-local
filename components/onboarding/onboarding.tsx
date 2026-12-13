@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { answerLabel, CITY, INTERESTS, ROW_LABEL, type SavedProfile, type StepId } from "./copy";
 import "./onboarding.css";
+import { useSavedProfile } from "./saved";
 import { ProgressHeader, StepScreen } from "./screen";
 import { useOnboarding } from "./use-onboarding";
 
@@ -25,7 +26,6 @@ const LOCAL: StepId[] = [
 function cardTitle(step: StepId, role?: string) {
   if (LOCAL.includes(step) && role === "both") return "Viaggio e città";
   if (LOCAL.includes(step)) return "La tua città";
-  if (step === "role") return "Il profilo";
   return "Il tuo viaggio";
 }
 
@@ -148,7 +148,13 @@ function PassportValue({ row, page, ready }: { row: Row; page: Page; ready: Read
   );
 }
 
-export function Onboarding({ saved }: { saved: SavedProfile | null }) {
+export function Onboarding() {
+  const saved = useSavedProfile();
+  if (saved === undefined) return <div className="flex-1 bg-background" />;
+  return <OnboardingFlow saved={saved} />;
+}
+
+function OnboardingFlow({ saved }: { saved: SavedProfile | null }) {
   const flow = useOnboarding(saved);
   const ready = useRef(false);
   useEffect(() => {

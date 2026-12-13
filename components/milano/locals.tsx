@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ChevronRight, X } from "lucide-react";
+import { useSavedProfile } from "@/components/onboarding/saved";
 import { cn } from "@/lib/utils";
 import { CityMap, type MapPadding, type Pin } from "./city-map";
 import { localOf, stopOf, useGiro, type Giro, type Stop } from "./giro";
@@ -22,7 +23,9 @@ function padding(width: number): MapPadding {
   return { topLeft: [16, 130], bottomRight: [16, 440] };
 }
 
-export function MilanoLocals({ title }: { title: string }) {
+export function MilanoLocals({ city }: { city: string }) {
+  const isLocal = useSavedProfile()?.answers.role === "live";
+  const title = isLocal ? `Chi racconta ${city} con te` : `Ecco i locals di ${city}`;
   const [localId, setLocalId] = useState<string | null>(null);
   const giro = useGiro();
   const local = localId ? localOf(localId) : null;

@@ -7,6 +7,7 @@ import { Stamp } from "@/components/cities/stamp";
 import { Ticket } from "@/components/cities/ticket";
 import { Avatar } from "@/components/milano/local-panel";
 import { creators } from "@/components/milano/milano";
+import { HeroAsk } from "./hero-ask";
 import { Marquee } from "./marquee";
 import "./landing.css";
 
@@ -17,7 +18,6 @@ const LOCAL: Colors = { tint: "oklch(0.87 0.15 122)", ink: "oklch(0.3 0.07 125)"
 
 const BUTTON = "inline-flex h-12 items-center justify-center gap-2 rounded-full pr-5 pl-6 text-base font-semibold whitespace-nowrap select-none";
 const PRIMARY = `lp-press lp-primary bg-primary text-primary-foreground ${BUTTON}`;
-const GHOST = `lp-press lp-ghost text-white ${BUTTON}`;
 
 const PROBLEMS = [
   {
@@ -100,15 +100,7 @@ export function Landing() {
             <p className="max-w-[40ch] text-lg leading-snug text-pretty text-white/85">
               Il mondo è pieno di posti da vedere. Sono le persone che ci vivono a renderli tuoi.
             </p>
-            <div className="flex flex-wrap gap-3">
-              <Link href="/onboarding" className={PRIMARY}>
-                Inizia a esplorare
-                <ArrowUpRight aria-hidden="true" className="size-4" />
-              </Link>
-              <Link href="/onboarding" className={GHOST}>
-                Diventa un local
-              </Link>
-            </div>
+            <HeroAsk />
           </div>
           <div className="lp-rise mt-10 flex items-center justify-between gap-4 text-[13px] font-semibold text-white/75" style={order(3)}>
             <a
@@ -172,7 +164,7 @@ export function Landing() {
             </p>
           </div>
 
-          <ol className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <ol className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             <Step n={1} title="Guarda" text="Dicci cosa ti piace e guarda i video dei local-creator: posti veri, raccontati da chi li frequenta.">
               <div className="relative h-full">
                 {POSTERS.map((id, i) => (
@@ -193,7 +185,7 @@ export function Landing() {
                     <span className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground text-xs text-background tabular-nums">
                       {i + 1}
                     </span>
-                    <span className="truncate" title={name}>
+                    <span className="min-w-0 truncate" title={name}>
                       {name}
                     </span>
                   </li>

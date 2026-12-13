@@ -39,7 +39,6 @@ import {
   PLATFORMS,
   PRICE_MODES,
   PROMPTS,
-  ROLES,
   SECRET_EXAMPLE,
   TRANSPORTS,
   type Answers,
@@ -476,23 +475,6 @@ function messageFor(flow: Onboarding, field: string) {
 function StepFields({ flow }: { flow: Onboarding }) {
   const { answers } = flow;
   switch (flow.step) {
-    case "role":
-      return (
-        <ChoiceGroup
-          name="role"
-          field="role"
-          options={ROLES}
-          value={answers.role}
-          auto
-          invalid={flow.issue?.field === "role"}
-          message={messageFor(flow, "role")}
-          onPick={(value, advance) =>
-            flow.update({ role: value as Answers["role"], continueLocal: undefined }, advance)
-          }
-          layout="stack"
-          density="md"
-        />
-      );
     case "place":
       return (
         <div className="flex flex-col gap-5">

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { saveProfile, resetProfile } from "@/lib/profile";
 import {
   type Answers,
   type Issue,
@@ -12,6 +11,7 @@ import {
   skippable,
   validate,
 } from "./copy";
+import { resetProfile, saveProfile } from "./saved";
 
 export function useOnboarding(saved: SavedProfile | null) {
   const [answers, setAnswers] = useState<Answers>(saved?.answers ?? initialAnswers);
@@ -26,14 +26,14 @@ export function useOnboarding(saved: SavedProfile | null) {
     if (next === snapshot.current) return;
     const handle = window.setTimeout(() => {
       snapshot.current = next;
-      void saveProfile({ answers, index: rawIndex });
+      saveProfile({ answers, index: rawIndex });
     }, 250);
     return () => window.clearTimeout(handle);
   }, [answers, rawIndex]);
 
   const steps = buildSteps(answers);
   const index = Math.min(rawIndex, steps.length - 1);
-  const step: StepId = steps[index] ?? "role";
+  const step: StepId = steps[index] ?? "when";
 
   function fail(next: Issue) {
     setIssue(next);
@@ -103,7 +103,7 @@ export function useOnboarding(saved: SavedProfile | null) {
     setIssue(null);
     setLive(false);
     setEpoch((current) => current + 1);
-    void resetProfile();
+    resetProfile();
   }
 
   return {
