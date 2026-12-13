@@ -1,7 +1,8 @@
 "use client";
 
-import { MessageSquare, PhoneOff } from "lucide-react";
+import { PhoneOff } from "lucide-react";
 import { useConversationControls, useConversationStatus } from "@elevenlabs/react";
+import { IndiMark } from "@/components/agent/indi-mark";
 import { cn } from "@/lib/utils";
 
 /**
@@ -48,9 +49,9 @@ export function ChatBubble({ onOpen, inCall = false }: { onOpen: () => void; inC
       onClick={onOpen}
       aria-label="Open chat"
       title="Open chat"
-      className="fixed right-4 bottom-4 z-30 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[var(--shadow-float)] transition-transform duration-150 hover:scale-105 active:scale-95 motion-reduce:transition-none max-md:hidden"
+      className="fixed right-4 bottom-4 z-30 flex size-14 items-center justify-center rounded-full bg-card shadow-[var(--shadow-float)] ring-1 ring-border transition-transform duration-150 hover:scale-105 active:scale-95 motion-reduce:transition-none max-md:hidden"
     >
-      <MessageSquare className="size-6" />
+      <IndiMark className="size-8" />
       <span
         aria-hidden="true"
         className={cn(

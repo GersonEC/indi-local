@@ -71,6 +71,7 @@ export function CityMap({
   pins,
   route,
   plan,
+  both = false,
   choosing = false,
   onToggle,
   fitKey,
@@ -84,8 +85,10 @@ export function CityMap({
   city: CityData;
   pins: Pin[];
   route: Stop[];
-  /** An itinerary planned by the assistant, day by day, drawn as a line through the stops of each day. */
+  /** The assistant's itinerary, day by day, drawn as a line through the stops of each day. */
   plan?: Stop[][] | null;
+  /** The visitor's own itinerary is drawn too, so it is styled apart from the assistant's. */
+  both?: boolean;
   /** The assistant is choosing places: pins light up and shrink in a random order. */
   choosing?: boolean;
   onToggle: (stop: Stop) => void;
@@ -324,5 +327,5 @@ export function CityMap({
     };
   }, [choosing]);
 
-  return <div ref={el} role="region" aria-label={`Mappa di ${city.name}`} data-plan={plan && plan.length > 0 ? "" : undefined} className={cn("mil-citymap isolate bg-muted", className)} />;
+  return <div ref={el} role="region" aria-label={`Mappa di ${city.name}`} data-plan={plan && plan.length > 0 ? "" : undefined} data-both={both ? "" : undefined} className={cn("mil-citymap isolate bg-muted", className)} />;
 }

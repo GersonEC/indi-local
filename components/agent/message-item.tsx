@@ -1,11 +1,13 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
+import { Loader2, Volume2 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import type { ChatMessage } from "@/components/agent/chat-state";
 import { CallSummary } from "@/components/agent/call-summary";
 import { GuideList } from "@/components/agent/guide-list";
+import { IndiMark } from "@/components/agent/indi-mark";
 import { PlaceCard } from "@/components/agent/place-card";
+import { toggleSpeech, useSpeechState } from "@/components/agent/speech";
 import { cn } from "@/lib/utils";
 
 /** Layout and styling follow the Vercel Chatbot template's message rendering. */
@@ -62,7 +64,7 @@ export function MessageItem({ message, onViewOnMap, onShowGuide }: MessageItemPr
         <div className="flex items-start gap-3">
           <div className="flex h-[21px] shrink-0 items-center">
             <div className="flex size-7 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground ring-1 ring-border/50">
-              <Sparkles className="size-[13px]" />
+              <IndiMark className="size-4" />
             </div>
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -85,12 +87,17 @@ export function MessageItem({ message, onViewOnMap, onShowGuide }: MessageItemPr
                 <Streamdown>{message.text}</Streamdown>
               </div>
             )}
-            <time
-              dateTime={new Date(message.at).toISOString()}
-              className="text-[11px] text-muted-foreground"
-            >
-              {formatTime(message.at)}
-            </time>
+            <div className="flex items-center gap-2">
+              <time
+                dateTime={new Date(message.at).toISOString()}
+                className="text-[11px] text-muted-foreground"
+              >
+                {formatTime(message.at)}
+              </time>
+              {message.text.trim() && !message.streaming && !message.call && (
+                <SpeakButton id={message.id} text={message.text} />
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -103,4 +110,25 @@ function formatTime(at: number): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+/** Reads a written reply aloud; pressing it again stops it. */
+function SpeakButton({ id, text }: { id: string; text: string }) {
+  const state = useSpeechState(id);
+  const label = state === "idle" ? "Read this reply aloud" : "Stop reading";
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={state !== "idle"}
+      title={label}
+      onClick={() => void toggleSpeech(id, text)}
+      className={cn(
+        "flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+        state === "playing" && "bg-muted text-foreground",
+      )}
+    >
+      {state === "loading" ? <Loader2 className="size-3.5 animate-spin" /> : <Volume2 className="size-3.5" />}
+    </button>
+  );
 }

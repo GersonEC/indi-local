@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Mic, MicOff, PhoneOff, Sparkles } from "lucide-react";
+import { Mic, MicOff, PhoneOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDuration } from "@/components/agent/call-summary";
 import { cn } from "@/lib/utils";
+import { IndiMark } from "@/components/agent/indi-mark";
 
 type CallViewProps = {
   /** Ringing until India picks up, then connected. */
@@ -59,11 +60,11 @@ export function CallView({ phase, speaking, muted, captions, onToggleMute, onEnd
           )}
           <span
             className={cn(
-              "relative flex size-20 items-center justify-center rounded-full text-primary-foreground shadow-[var(--shadow-float)] transition-colors",
-              connected ? "bg-primary" : "bg-muted-foreground/60",
+              "relative flex size-20 items-center justify-center rounded-full bg-card shadow-[var(--shadow-float)] ring-1 ring-border transition-opacity",
+              !connected && "opacity-60",
             )}
           >
-            <Sparkles aria-hidden="true" className="size-8" />
+            <IndiMark className="size-10" />
           </span>
         </div>
 

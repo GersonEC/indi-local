@@ -130,7 +130,7 @@ export function Composer({
               )}
             </Button>
           )}
-          {text || !onCall ? (
+          {mic?.state === "live" ? null : text || !onCall ? (
             <Button
               type="submit"
               size="icon"

@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowDown, Sparkles } from "lucide-react";
+import { ArrowDown } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChatMessage } from "@/components/agent/chat-state";
 import { Greeting } from "@/components/agent/greeting";
 import { ItinerarySuggestion } from "@/components/agent/itinerary-suggestion";
+import { IndiMark } from "@/components/agent/indi-mark";
 import { MessageItem } from "@/components/agent/message-item";
 import type { TripPreferences } from "@/components/milano/preferences";
 import { cn } from "@/lib/utils";
@@ -75,7 +76,7 @@ export function Messages({ messages, thinking, launching, hint, onViewOnMap, onS
             <div className="flex items-start gap-3">
               <div className="flex h-[21px] shrink-0 items-center">
                 <div className="flex size-7 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground ring-1 ring-border/50">
-                  <Sparkles className="size-[13px]" />
+                  <IndiMark className="size-4" />
                 </div>
               </div>
               <span className="voice-shimmer text-[13px] leading-[1.65] font-medium">

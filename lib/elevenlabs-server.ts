@@ -60,3 +60,27 @@ export async function getCallSummary(conversationId: string): Promise<string | n
   }
   return null;
 }
+
+/** The voice the agent speaks with, read once from the agent itself. */
+let agentVoiceId: Promise<string> | null = null;
+
+/** Reads a written reply aloud, in the agent's own voice. Returns an MP3 stream. */
+export async function speakText(text: string): Promise<ReadableStream<Uint8Array>> {
+  const client = new ElevenLabsClient();
+  agentVoiceId ??= client.conversationalAi.agents
+    .get(getAgentId())
+    .then((agent) => {
+      const voiceId = agent.conversationConfig?.tts?.voiceId;
+      if (!voiceId) throw new Error("The agent has no voice.");
+      return voiceId;
+    })
+    .catch((error) => {
+      agentVoiceId = null;
+      throw error;
+    });
+  return client.textToSpeech.convert(await agentVoiceId, {
+    text,
+    modelId: "eleven_flash_v2_5",
+    outputFormat: "mp3_44100_128",
+  });
+}

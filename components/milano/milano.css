@@ -361,8 +361,20 @@ dialog:has(.mil-stage)[open]::backdrop {
 
 /* With an itinerary on the map, the other places step back so the chosen
    stops and their route stand out. They stay clickable. */
-.mil-citymap[data-plan] .mil-pin:not([data-plan="true"], [data-focus="true"]) {
+.mil-citymap[data-plan]:not([data-both]) .mil-pin:not([data-plan="true"], [data-focus="true"]) {
   opacity: 0.35;
+}
+
+/* Both itineraries at once: the visitor's own stops are white with a dark ring
+   and a dotted route, the assistant's are dark with a solid one. */
+.mil-citymap[data-both] .mil-pin:not([data-plan="true"], [data-added="true"], [data-focus="true"]) {
+  opacity: 0.35;
+}
+
+.mil-citymap[data-both] .mil-pin[data-added="true"]:not([data-plan="true"]) {
+  background: #fff;
+  color: var(--foreground);
+  box-shadow: 0 0 0 3px var(--foreground), 0 3px 10px rgb(0 0 0 / 0.35);
 }
 
 /* The route between the chosen stops, drawn from the first stop to the last
