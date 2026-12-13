@@ -4,7 +4,9 @@ import { ArrowDown, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChatMessage } from "@/components/agent/chat-state";
 import { Greeting } from "@/components/agent/greeting";
+import { ItinerarySuggestion } from "@/components/agent/itinerary-suggestion";
 import { MessageItem } from "@/components/agent/message-item";
+import type { TripPreferences } from "@/components/milano/preferences";
 import { cn } from "@/lib/utils";
 
 /** Scroll container, greeting and follow-pill, in the template's layout. */
@@ -15,9 +17,13 @@ type MessagesProps = {
   hint: string;
   onViewOnMap: (placeId: string) => void;
   onShowGuide: (guideId: string) => void;
+  onViewItinerary: () => void;
+  preferences: () => Promise<TripPreferences | null>;
+  /** Sends a message to the agent as the visitor. */
+  onSuggest: (text: string) => void;
 };
 
-export function Messages({ messages, thinking, hint, onViewOnMap, onShowGuide }: MessagesProps) {
+export function Messages({ messages, thinking, hint, onViewOnMap, onShowGuide, onViewItinerary, preferences, onSuggest }: MessagesProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const isAtBottomRef = useRef(true);
   const [isAtBottom, setIsAtBottom] = useState(true);
@@ -50,8 +56,9 @@ export function Messages({ messages, thinking, hint, onViewOnMap, onShowGuide }:
   return (
     <div className="relative min-h-0 flex-1 bg-background">
       {messages.length === 0 && !thinking && (
-        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+        <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-5 px-3">
           <Greeting hint={hint} />
+          <ItinerarySuggestion preferences={preferences} onSuggest={onSuggest} />
         </div>
       )}
       <div
@@ -61,7 +68,7 @@ export function Messages({ messages, thinking, hint, onViewOnMap, onShowGuide }:
       >
         <div className="mx-auto flex min-h-full max-w-4xl flex-col gap-5 px-2 py-6 md:gap-7 md:px-4">
           {messages.map((message) => (
-            <MessageItem key={message.id} message={message} onViewOnMap={onViewOnMap} onShowGuide={onShowGuide} />
+            <MessageItem key={message.id} message={message} onViewOnMap={onViewOnMap} onShowGuide={onShowGuide} onViewItinerary={onViewItinerary} />
           ))}
           {thinking && (
             <div className="flex items-start gap-3">

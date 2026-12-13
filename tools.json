@@ -14,6 +14,11 @@
             "type": "client",
             "config": "tool_configs\\search-guides.json",
             "id": "tool_0001m9nvf540f3y8hcxh14mj573d"
+        },
+        {
+            "type": "client",
+            "config": "tool_configs\\create-itinerary.json",
+            "id": "tool_3401m9p372g9f90as2dj0mkj8cak"
         }
     ]
 }

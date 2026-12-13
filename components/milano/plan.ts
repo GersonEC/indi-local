@@ -1,0 +1,151 @@
+import type { Stop } from "./giro";
+import { interestKeywords, interestLabels, type TripPreferences } from "./preferences";
+import { placeTokens, rankPlaces, type PlaceHit } from "./search";
+
+/**
+ * Builds an itinerary from what a visitor asks for, filling in what they did
+ * not say from their saved interests. Everything comes from the places on the
+ * map, so the plan can be added straight to the itinerary page.
+ */
+
+export type Slot = "morning" | "afternoon" | "evening";
+
+export type PlanStop = {
+  place: PlaceHit;
+  /** The stop as the itinerary page stores it. */
+  stop: Stop;
+  slot: Slot;
+};
+
+export type PlanDay = { day: number; stops: PlanStop[] };
+
+export type Plan = {
+  days: PlanDay[];
+  stops: PlanStop[];
+  /** What the plan is built on, for the card and for the agent to say. */
+  basedOn: string[];
+  /** True when the interests came from the visitor's saved profile. */
+  fromProfile: boolean;
+  /** False when nothing on the map matched what was asked, and the plan is general highlights instead. */
+  matched: boolean;
+};
+
+export type PlanRequest = {
+  /** Keywords from the visitor: what they like. Empty means use the profile. */
+  interests?: string;
+  days?: number;
+  pace?: string;
+  /** Only this guide's places, by name or id. */
+  local?: string;
+};
+
+const STOPS_PER_DAY = { relaxed: 3, balanced: 4, intense: 5 } as const;
+const MAX_STOPS = 12;
+const MAX_DAYS = 4;
+
+/** The middle of Milano, and how far out a place still counts as in the city. */
+const CITY_CENTRE = { lat: 45.4642, lng: 9.19 };
+const CITY_RADIUS = { lat: 0.08, lng: 0.12 };
+
+function inCity(place: PlaceHit): boolean {
+  return Math.abs(place.lat - CITY_CENTRE.lat) < CITY_RADIUS.lat && Math.abs(place.lng - CITY_CENTRE.lng) < CITY_RADIUS.lng;
+}
+
+const SLOT_ORDER: Record<Slot, number> = { morning: 0, afternoon: 1, evening: 2 };
+
+/** When in the day a place fits: the guide's own tip first, then what it is. */
+function slotOf(place: PlaceHit): Slot {
+  const when = (place.when ?? "").toLowerCase();
+  if (/mattin|colazione/.test(when)) return "morning";
+  if (/pomeriggio/.test(when)) return "afternoon";
+  if (/tramonto|sera|notte/.test(when)) return "evening";
+  const text = `${place.name} ${place.tagline ?? ""} ${place.body}`.toLowerCase();
+  if (/breakfast|brunch|cappuccino|cornetto|coffee/.test(text)) return "morning";
+  if (/cocktail|dance|night|drinks|dinner|rooftop|sunset|golden-hour|listening bar/.test(text)) return "evening";
+  return "afternoon";
+}
+
+function distance(a: PlaceHit, b: PlaceHit): number {
+  const dLat = a.lat - b.lat;
+  const dLng = (a.lng - b.lng) * Math.cos((a.lat * Math.PI) / 180);
+  return Math.hypot(dLat, dLng);
+}
+
+/** Visits the places in a walkable order: each next stop is the nearest one left. */
+function nearestFirst(places: PlaceHit[]): PlaceHit[] {
+  const left = [...places];
+  const route: PlaceHit[] = [];
+  let current = left.shift();
+  while (current) {
+    route.push(current);
+    let nearest = -1;
+    for (let i = 0; i < left.length; i++) {
+      if (nearest === -1 || distance(current, left[i]) < distance(current, left[nearest])) nearest = i;
+    }
+    current = nearest === -1 ? undefined : left.splice(nearest, 1)[0];
+  }
+  return route;
+}
+
+function asStop(place: PlaceHit): Stop {
+  return { id: place.id, name: place.name, tagline: place.tagline, lat: place.lat, lng: place.lng, localId: place.localId };
+}
+
+function clampDays(value: number | null | undefined): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return Math.min(Math.max(Math.trunc(value), 1), MAX_DAYS);
+}
+
+function paceOf(value: string | null | undefined): keyof typeof STOPS_PER_DAY | null {
+  return value === "relaxed" || value === "balanced" || value === "intense" ? value : null;
+}
+
+export function buildPlan(request: PlanRequest, saved: TripPreferences | null): Plan {
+  const asked = placeTokens(request.interests);
+  const useProfile = asked.length === 0 && saved !== null;
+  const tokens = useProfile ? placeTokens(interestKeywords(saved.interests)) : asked;
+
+  const days = clampDays(request.days) ?? clampDays(saved?.days) ?? 1;
+  const perDay = STOPS_PER_DAY[paceOf(request.pace) ?? saved?.pace ?? "balanced"];
+  const wanted = Math.min(days * perDay, MAX_STOPS);
+
+  let ranked = rankPlaces(tokens, request.local);
+  let matched = true;
+  if (tokens.length > 0 && ranked.length === 0) {
+    // Nothing matches those words: fall back to the profile, then to highlights.
+    matched = false;
+    ranked = rankPlaces(saved ? placeTokens(interestKeywords(saved.interests)) : [], request.local);
+    if (ranked.length === 0) ranked = rankPlaces([], request.local);
+  }
+  const noInterests = tokens.length === 0 || !matched;
+  // With no interests to go on, start with the places that have a video.
+  const ordered = noInterests && ranked.every((match) => match.score === 0)
+    ? [...ranked].sort((a, b) => Number(b.hit.poster !== null) - Number(a.hit.poster !== null))
+    : ranked;
+  // A trip in the city stays in the city, unless there are too few places in it.
+  const candidates = [...ordered.filter((match) => inCity(match.hit)), ...ordered.filter((match) => !inCity(match.hit))];
+  const picked = candidates.slice(0, wanted).map((match) => match.hit);
+
+  const route = nearestFirst(picked);
+  const dayCount = Math.max(1, Math.ceil(route.length / perDay));
+  const planDays: PlanDay[] = [];
+  for (let i = 0; i < dayCount; i++) {
+    const chunk = route.slice(i * perDay, (i + 1) * perDay);
+    if (chunk.length === 0) continue;
+    // A day reads morning to evening; the walking order breaks ties.
+    const stops = chunk
+      .map((place, order) => ({ place, order, slot: slotOf(place) }))
+      .sort((a, b) => SLOT_ORDER[a.slot] - SLOT_ORDER[b.slot] || a.order - b.order)
+      .map(({ place, slot }): PlanStop => ({ place, stop: asStop(place), slot }));
+    planDays.push({ day: planDays.length + 1, stops });
+  }
+
+  const basedOn = !matched
+    ? []
+    : useProfile
+      ? interestLabels(saved.interests)
+      : request.interests?.trim()
+        ? [request.interests.trim()]
+        : [];
+  return { days: planDays, stops: planDays.flatMap((day) => day.stops), basedOn, fromProfile: useProfile && matched, matched };
+}

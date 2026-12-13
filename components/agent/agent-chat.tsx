@@ -17,7 +17,10 @@ import {
 } from "@/components/agent/chat-state";
 import { Messages } from "@/components/agent/messages";
 import { Button } from "@/components/ui/button";
+import { buildPlan } from "@/components/milano/plan";
+import type { TripPreferences } from "@/components/milano/preferences";
 import { searchGuides, searchPlaces } from "@/components/milano/search";
+import { loadTripPreferences } from "@/lib/profile";
 import { cn } from "@/lib/utils";
 import {
   AGENT_SESSION_ENDPOINT,
@@ -177,6 +180,70 @@ export function AgentChat({ onViewOnMap, onShowGuide, raised = false }: AgentCha
     [],
   );
 
+  /**
+   * What the visitor saved in onboarding that helps plan: interests, days,
+   * pace. Read here, on the visitor's own device, and never sent to the
+   * agent; the tool result only says which interests the plan used.
+   */
+  const savedPreferences = useRef<Promise<TripPreferences | null> | null>(null);
+  const getSavedPreferences = useCallback(() => {
+    savedPreferences.current ??= loadTripPreferences().catch(() => null);
+    return savedPreferences.current;
+  }, []);
+
+  /**
+   * The agent's `create_itinerary` client tool: builds a day-by-day plan from
+   * the places on the map. What the visitor asked for wins; what they did not
+   * say comes from their saved interests.
+   */
+  const createItineraryTool = useCallback(
+    async (parameters: { interests?: string; days?: number; pace?: string; local?: string }) => {
+      const saved = await getSavedPreferences();
+      const plan = buildPlan(
+        {
+          interests: parameters?.interests,
+          days: typeof parameters?.days === "number" ? parameters.days : undefined,
+          pace: parameters?.pace,
+          local: parameters?.local,
+        },
+        saved,
+      );
+      if (plan.stops.length === 0) {
+        return JSON.stringify({
+          count: 0,
+          note: "No itinerary could be built from the places on the map. Say so and ask what the visitor likes.",
+        });
+      }
+      dispatch({ type: "show-plan", id: `plan-${Date.now()}`, plan, at: Date.now() });
+      const asked = typeof parameters?.days === "number" ? Math.min(Math.max(Math.round(parameters.days), 1), 4) : null;
+      return JSON.stringify({
+        days: plan.days.length,
+        stops: plan.stops.length,
+        basedOn: plan.basedOn,
+        basedOnSavedInterests: plan.fromProfile,
+        matchedWhatWasAsked: plan.matched,
+        note:
+          "The itinerary is on the visitor's screen as a card with an Add to my itinerary button; it is not saved until they press it. Do not read every stop out; say what the plan is built around and what the day looks like, and invite changes." +
+          (plan.matched ? "" : " Nothing on the map matched exactly, so say these are highlights and ask what they would like instead.") +
+          (asked !== null && plan.days.length < asked
+            ? ` The map only had enough matching places for ${plan.days.length} day${plan.days.length === 1 ? "" : "s"}; say so.`
+            : ""),
+        plan: plan.days.map((day) => ({
+          day: day.day,
+          stops: day.stops.map(({ place, slot }) => ({
+            name: place.name,
+            time: slot,
+            recommendedBy: place.localName,
+            tagline: place.tagline,
+            bestTime: place.when,
+            localTip: place.note,
+          })),
+        })),
+      });
+    },
+    [getSavedPreferences],
+  );
+
   function viewOnMap(placeId: string) {
     setOpen(false);
     onViewOnMap(placeId);
@@ -189,7 +256,11 @@ export function AgentChat({ onViewOnMap, onShowGuide, raised = false }: AgentCha
 
   return (
     <ConversationProvider
-      clientTools={{ search_places: searchPlacesTool, search_guides: searchGuidesTool }}
+      clientTools={{
+        search_places: searchPlacesTool,
+        search_guides: searchGuidesTool,
+        create_itinerary: createItineraryTool,
+      }}
       onMessage={({ message, role, event_id, response_id }) => {
         if (role === "agent") {
           dispatch({
@@ -265,6 +336,8 @@ export function AgentChat({ onViewOnMap, onShowGuide, raised = false }: AgentCha
           onMinimize={() => setOpen(false)}
           onViewOnMap={viewOnMap}
           onShowGuide={showGuide}
+          onViewItinerary={() => setOpen(false)}
+          preferences={getSavedPreferences}
           onUserMessage={(text) => {
             typed.current = { text, sentAt: Date.now() };
             typedCount.current += 1;
@@ -291,6 +364,10 @@ type AgentChatPanelProps = {
   onMinimize: () => void;
   onViewOnMap: (placeId: string) => void;
   onShowGuide: (guideId: string) => void;
+  /** The visitor is going to the itinerary page. */
+  onViewItinerary: () => void;
+  /** Their saved planning details, to suggest an itinerary from them. */
+  preferences: () => Promise<TripPreferences | null>;
   onUserMessage: (text: string) => void;
 };
 
@@ -300,6 +377,8 @@ function AgentChatPanel({
   onMinimize,
   onViewOnMap,
   onShowGuide,
+  onViewItinerary,
+  preferences,
   onUserMessage,
 }: AgentChatPanelProps) {
   const [draft, setDraft] = useState("");
@@ -553,6 +632,9 @@ function AgentChatPanel({
         hint="Ask about guides and places in Milano, or use the microphone to talk."
         onViewOnMap={onViewOnMap}
         onShowGuide={onShowGuide}
+        onViewItinerary={onViewItinerary}
+        preferences={preferences}
+        onSuggest={handleSend}
       />
 
       <Composer

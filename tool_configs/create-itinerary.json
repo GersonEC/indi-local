@@ -1,0 +1,34 @@
+{
+    "description": "Create a day-by-day itinerary in Milano from the places the guides recommend on the map. Call this when the visitor asks to plan, build or create an itinerary, a trip, a day out or a route, or accepts your offer of one. The client shows the itinerary on screen with an Add to my itinerary button and returns the stops. Leave interests empty when the visitor does not say what they like: the client then uses the interests they saved in their portfolio, without sending them to you.",
+    "dynamic_variables": {
+        "dynamic_variable_placeholders": {}
+    },
+    "expects_response": true,
+    "name": "create_itinerary",
+    "parameters": {
+        "description": "What the visitor wants from the itinerary",
+        "properties": {
+            "interests": {
+                "type": "string",
+                "description": "Keywords for what the visitor likes, in English, e.g. 'coffee books', 'nightlife cocktails', 'food wine'. Leave it out if they did not say, so their saved interests are used."
+            },
+            "days": {
+                "type": "integer",
+                "description": "How many days, from 1 to 4. Leave it out if they did not say."
+            },
+            "pace": {
+                "type": "string",
+                "enum": ["relaxed", "balanced", "intense"],
+                "description": "How full the days are: relaxed is 3 stops a day, balanced 4, intense 5. Leave it out if they did not say."
+            },
+            "local": {
+                "type": "string",
+                "description": "Only places recommended by this guide, by name, e.g. 'Iris'. Leave it out for all guides."
+            }
+        },
+        "required": [],
+        "type": "object"
+    },
+    "response_timeout_secs": 30,
+    "type": "client"
+}

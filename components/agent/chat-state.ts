@@ -4,6 +4,7 @@
  * so it can be tested outside a component tree.
  */
 
+import type { Plan } from "@/components/milano/plan";
 import type { GuideHit, PlaceHit } from "@/components/milano/search";
 
 export type ChatMessage = {
@@ -18,6 +19,8 @@ export type ChatMessage = {
   places?: PlaceHit[];
   /** Generative UI: guide cards rendered from a client tool call. */
   guides?: GuideHit[];
+  /** Generative UI: an itinerary rendered from a client tool call. */
+  plan?: Plan;
 };
 
 export type ChatAction =
@@ -29,7 +32,8 @@ export type ChatAction =
   | { type: "reply-final"; id?: string; fallbackId: string; text: string; at: number }
   | { type: "reply-correction"; original: string; corrected: string }
   | { type: "show-places"; id: string; places: PlaceHit[]; at: number }
-  | { type: "show-guides"; id: string; guides: GuideHit[]; at: number };
+  | { type: "show-guides"; id: string; guides: GuideHit[]; at: number }
+  | { type: "show-plan"; id: string; plan: Plan; at: number };
 
 type ReplyPatch = Partial<Pick<ChatMessage, "text" | "streaming">>;
 
@@ -181,6 +185,19 @@ export function chatReducer(
           streaming: false,
           at: action.at,
           guides: action.guides,
+        },
+      ];
+    }
+    case "show-plan": {
+      return [
+        ...finishOpenReplies(messages),
+        {
+          id: action.id,
+          role: "agent",
+          text: "",
+          streaming: false,
+          at: action.at,
+          plan: action.plan,
         },
       ];
     }

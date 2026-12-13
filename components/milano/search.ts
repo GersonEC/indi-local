@@ -22,6 +22,8 @@ export type PlaceHit = {
   when: string | null;
   /** The local's tip for the place, when a route mentions it. */
   note: string | null;
+  lat: number;
+  lng: number;
 };
 
 type Indexed = PlaceHit & {
@@ -79,6 +81,8 @@ const INDEX: Indexed[] = creators.flatMap((local) => {
       poster: local.videos.some((video) => video.id === place.id) ? `/milano/posters/${place.id}.jpg` : null,
       when: stop?.when ?? null,
       note: stop?.note ?? null,
+      lat: place.lat,
+      lng: place.lng,
       fields: [
         { weight: WEIGHT.name, words: wordsOf(place.name) },
         { weight: WEIGHT.local, words: wordsOf(`${local.name} ${local.theme}`) },
@@ -103,8 +107,8 @@ function score(entry: { fields: { weight: number; words: string[] }[] }, tokens:
 }
 
 function toHit(entry: Indexed): PlaceHit {
-  const { id, name, tagline, body, localId, localName, theme, poster, when, note } = entry;
-  return { id, name, tagline, body, localId, localName, theme, poster, when, note };
+  const { id, name, tagline, body, localId, localName, theme, poster, when, note, lat, lng } = entry;
+  return { id, name, tagline, body, localId, localName, theme, poster, when, note, lat, lng };
 }
 
 export type PlaceQuery = {
@@ -122,26 +126,38 @@ export type PlaceQuery = {
  */
 export function searchPlaces({ query, local, limit }: PlaceQuery): PlaceHit[] {
   const cap = Math.min(Math.max(Math.trunc(limit ?? DEFAULT_LIMIT) || DEFAULT_LIMIT, 1), MAX_LIMIT);
+  const tokens = placeTokens(query);
+  const ranked = rankPlaces(tokens, local);
+  if (tokens.length === 0) return ranked.slice(0, cap).map((match) => match.hit);
+  // A weak match next to a strong one is noise: keep what is close to the best.
+  const floor = (ranked[0]?.score ?? 0) * RELEVANCE_FLOOR;
+  return ranked
+    .filter((match) => match.score >= floor)
+    .slice(0, cap)
+    .map((match) => match.hit);
+}
+
+/** The search words in a question: no filler, singular. */
+export function placeTokens(query?: string): string[] {
+  return wordsOf(query ?? "")
+    .filter((word) => !STOP_WORDS.has(word))
+    .map(stem);
+}
+
+/**
+ * Every place that matches the words, best first. With no words it is every
+ * place in map order. `local` limits it to one guide, by name or id.
+ */
+export function rankPlaces(tokens: string[], local?: string): { hit: PlaceHit; score: number }[] {
   const wanted = local ? normalise(local).trim() : "";
   const pool = wanted
     ? INDEX.filter((entry) => normalise(entry.localId) === wanted || normalise(entry.localName) === wanted)
     : INDEX;
-
-  const tokens = wordsOf(query ?? "")
-    .filter((word) => !STOP_WORDS.has(word))
-    .map(stem);
-  if (tokens.length === 0) return pool.slice(0, cap).map(toHit);
-
-  const matches = pool
-    .map((entry) => ({ entry, score: score(entry, tokens) }))
+  if (tokens.length === 0) return pool.map((entry) => ({ hit: toHit(entry), score: 0 }));
+  return pool
+    .map((entry) => ({ hit: toHit(entry), score: score(entry, tokens) }))
     .filter((match) => match.score > 0)
     .sort((a, b) => b.score - a.score);
-  // A weak match next to a strong one is noise: keep what is close to the best.
-  const floor = (matches[0]?.score ?? 0) * RELEVANCE_FLOOR;
-  return matches
-    .filter((match) => match.score >= floor)
-    .slice(0, cap)
-    .map((match) => toHit(match.entry));
 }
 
 /** A guide as the chat shows them: the local behind a profile page at /milano/<id>. */
