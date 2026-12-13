@@ -17,6 +17,10 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "INDI",
   description: "Un percorso fatto da chi ci vive.",
+  icons: {
+    icon: { url: "/indi-icon.png", type: "image/png" },
+    apple: { url: "/indi-icon.png", type: "image/png" },
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
