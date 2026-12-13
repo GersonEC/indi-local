@@ -7,16 +7,23 @@ import { track } from "@/lib/track";
 import { cn } from "@/lib/utils";
 import { cityData, cityHref, profileHref, type CityData } from "./city-data";
 import { CityMap, type MapPadding } from "./city-map";
-import { useGiro, type Giro } from "./giro";
+import { rescueFocus } from "./focus";
+import { useGiro } from "./giro";
 import { formatKm, itineraryOf, legLabel, type Itinerary, type ItineraryStop, type Tip } from "./itinerary";
 import { Avatar } from "./local-panel";
 import type { Creator } from "./milano";
 import { eyebrow, primaryButton } from "./profile-parts";
 import { fromPrice } from "./profiles";
+import { UndoToast, useUndo } from "./undo-toast";
 import "./milano.css";
 
 /** The logo floats over the top of the map, so the stops keep below it. */
 const pad = (width: number): MapPadding => ({ topLeft: [48, width >= 768 ? 100 : 76], bottomRight: [48, 48] });
+
+/** Where focus goes when the last stop is removed. */
+const TITLE_ID = "itinerary-title";
+const removeId = (id: string) => `itinerary-x-${id}`;
+const title = "scroll-mt-24 text-4xl leading-[1.15] font-semibold tracking-[-0.02em] text-balance outline-none";
 
 export function CityItinerary({ slug }: { slug: string }) {
   const city = cityData(slug) as CityData;
@@ -24,13 +31,38 @@ export function CityItinerary({ slug }: { slug: string }) {
   const giro = useGiro(city.slug);
   const it = itineraryOf(giro.stops);
   const pins = useMemo(() => giro.stops.map((stop, i) => ({ stop, added: true, number: i + 1 })), [giro.stops]);
+  const { offer, offerUndo, dismiss } = useUndo();
+
+  // From a card, focus moves on to the next card; from the map, the map keeps it.
+  function removeStop(id: string, name: string, fromCard: boolean) {
+    const before = giro.stops;
+    const i = it.stops.findIndex((stop) => stop.id === id);
+    const next = it.stops[i + 1] ?? it.stops[i - 1];
+    giro.remove(id);
+    offerUndo(`Tappa tolta: ${name}`, () => {
+      giro.restore(before);
+      rescueFocus(removeId(id), TITLE_ID);
+    });
+    if (fromCard) rescueFocus(next ? removeId(next.id) : TITLE_ID);
+  }
+
+  const toast = (
+    <UndoToast
+      offer={offer}
+      onDismiss={dismiss}
+      className="fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 md:right-0 md:left-auto md:w-[32rem] md:px-8 lg:w-[38rem] print:hidden"
+    />
+  );
 
   if (giro.ready && !it.stops.length) {
     return (
       <div className="mx-auto w-full max-w-[44rem] px-5 pt-[4.5rem] pb-20 md:pt-24">
         <BackLink href={mapHref} />
-        <h1 className="mt-6 text-4xl leading-[1.15] font-semibold tracking-[-0.02em] text-balance">Il tuo itinerario</h1>
+        <h1 id={TITLE_ID} tabIndex={-1} className={cn(title, "mt-6")}>
+          Il tuo itinerario
+        </h1>
         <Empty href={mapHref} />
+        {toast}
       </div>
     );
   }
@@ -39,7 +71,16 @@ export function CityItinerary({ slug }: { slug: string }) {
     <div className="w-full md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,32rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,38rem)] print:block">
       <div className="relative h-[40dvh] min-h-64 bg-muted md:sticky md:top-0 md:h-dvh print:hidden">
         {giro.ready ? (
-          <CityMap city={city} className="absolute inset-0" pins={pins} route={giro.stops} onToggle={(s) => giro.remove(s.id)} fitKey="itinerary" padding={pad} />
+          <CityMap
+            city={city}
+            className="absolute inset-0"
+            pins={pins}
+            route={giro.stops}
+            onToggle={(stop) => removeStop(stop.id, stop.name, false)}
+            fitKey="itinerary"
+            padding={pad}
+            touchDrag={false}
+          />
         ) : null}
       </div>
 
@@ -47,7 +88,9 @@ export function CityItinerary({ slug }: { slug: string }) {
         <BackLink href={mapHref} />
         <header className="mil-in mt-5">
           <span className={eyebrow}>{city.name} · Itinerario</span>
-          <h1 className="mt-2 text-4xl leading-[1.15] font-semibold tracking-[-0.02em] text-balance">Il tuo itinerario</h1>
+          <h1 id={TITLE_ID} tabIndex={-1} className={cn(title, "mt-2")}>
+            Il tuo itinerario
+          </h1>
           <p className="mt-3 text-sm text-muted-foreground tabular-nums">{giro.ready ? stats(it) : "\u00a0"}</p>
           <DownloadButton city={city.slug} stops={it.stops.length} from="top" className="mt-5 max-sm:w-full" />
         </header>
@@ -66,7 +109,7 @@ export function CityItinerary({ slug }: { slug: string }) {
                   {legLabel(stop.leg)}
                 </p>
               ) : null}
-              <StopCard stop={stop} giro={giro} />
+              <StopCard stop={stop} onRemove={() => removeStop(stop.id, stop.name, true)} />
             </li>
           ))}
         </ol>
@@ -118,6 +161,7 @@ export function CityItinerary({ slug }: { slug: string }) {
 
         <DownloadButton city={city.slug} stops={it.stops.length} from="bottom" className="mt-14 w-full" />
       </div>
+      {toast}
     </div>
   );
 }
@@ -174,7 +218,7 @@ function Empty({ href }: { href: string }) {
   );
 }
 
-function StopCard({ stop, giro }: { stop: ItineraryStop; giro: Giro }) {
+function StopCard({ stop, onRemove }: { stop: ItineraryStop; onRemove: () => void }) {
   return (
     <article className="mil-card grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-3xl bg-card p-4 print:break-inside-avoid">
       <span
@@ -191,9 +235,10 @@ function StopCard({ stop, giro }: { stop: ItineraryStop; giro: Giro }) {
             {stop.tagline ? <p className="mt-0.5 text-[11px] font-medium tracking-[0.06em] text-muted-foreground">{stop.tagline}</p> : null}
           </div>
           <button
+            id={removeId(stop.id)}
             type="button"
             aria-label={`Togli ${stop.name} dall’itinerario`}
-            onClick={() => giro.remove(stop.id)}
+            onClick={onRemove}
             className="mil-press relative -mt-1 -mr-1 grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-muted text-muted-foreground select-none before:absolute before:-inset-1 print:hidden"
           >
             <X aria-hidden="true" className="size-4" />

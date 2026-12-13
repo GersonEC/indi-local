@@ -28,10 +28,16 @@ export type MapFocus = { id: string; token: number };
 /** Zoom level that shows a place with its neighbourhood around it. */
 const FOCUS_ZOOM = 15;
 
-function popupFor(pin: Pin, onToggle: () => void) {
+function popupFor(pin: Pin, onToggle: () => void, onEscape: () => void) {
   const local = localOf(pin.stop.localId);
   const root = document.createElement("div");
   root.className = "mil-pop";
+  root.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    onEscape();
+  });
 
   const who = document.createElement("span");
   who.className = "mil-pop-who";
@@ -73,6 +79,7 @@ export function CityMap({
   padding,
   focus,
   onClearFocus,
+  touchDrag = true,
   className,
 }: {
   city: CityData;
@@ -94,6 +101,8 @@ export function CityMap({
   focus?: MapFocus | null;
   /** The visitor clicked the empty map, so the highlight can go. */
   onClearFocus?: () => void;
+  /** False where the map sits in a scrolling page: one finger scrolls the page, two still zoom. */
+  touchDrag?: boolean;
   className?: string;
 }) {
   const [L, setL] = useState<Leaflet | null>(null);
@@ -105,6 +114,8 @@ export function CityMap({
   const toggleRef = useRef(onToggle);
   const paddingRef = useRef(padding);
   const clearFocusRef = useRef(onClearFocus);
+  /** The stop whose popup button was used from the keyboard; its pin gets focus back once the pins are redrawn. */
+  const refocus = useRef<string | null>(null);
   const focusId = focus?.id ?? null;
   const { center, zoom } = city;
 
@@ -127,7 +138,8 @@ export function CityMap({
   useEffect(() => {
     const node = el.current;
     if (!L || !node) return;
-    const m = L.map(node, { zoomControl: false, zoomSnap: 0.5 }).setView(center, zoom);
+    const dragging = touchDrag || !window.matchMedia("(pointer: coarse)").matches;
+    const m = L.map(node, { zoomControl: false, zoomSnap: 0.5, dragging }).setView(center, zoom);
     L.control.zoom({ position: "bottomright" }).addTo(m);
     L.tileLayer("https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png", {
       attribution: "© Stadia Maps · © OpenMapTiles · © OpenStreetMap",
@@ -145,7 +157,7 @@ export function CityMap({
       map.current = null;
       layer.current = null;
     };
-  }, [L, center, zoom]);
+  }, [L, center, zoom, touchDrag]);
 
   useEffect(() => {
     const m = map.current;
@@ -167,6 +179,9 @@ export function CityMap({
     // The days are joined too: a lighter line from the last stop of one day
     // to the first of the next, so the whole itinerary reads as one route.
     const days = (plan ?? []).filter((day) => day.length > 0);
+    // Once the last pin has started to land: the pins' stagger stops growing after the seventh (milano.css).
+    const planned = days.reduce((n, day) => n + day.length, 0);
+    const routeDelay = Math.min(Math.max(planned - 1, 0), 6) * 160 + 300;
     for (let d = 1; d < days.length; d++) {
       const from = days[d - 1][days[d - 1].length - 1];
       const to = days[d][0];
@@ -190,7 +205,7 @@ export function CityMap({
         // Draw after the pins have dropped, and only the first time.
         if (fresh) {
           path.setAttribute("data-draw", "");
-          path.style.setProperty("--route-delay", `${day.length * 160 + 300}ms`);
+          path.style.setProperty("--route-delay", `${routeDelay}ms`);
         }
       }
     }
@@ -212,10 +227,18 @@ export function CityMap({
       })
         .bindPopup(
           () =>
-            popupFor(pin, () => {
-              toggleRef.current(pin.stop);
-              m.closePopup();
-            }),
+            popupFor(
+              pin,
+              () => {
+                if (document.activeElement?.closest(".mil-popup")) refocus.current = pin.stop.id;
+                toggleRef.current(pin.stop);
+                m.closePopup();
+              },
+              () => {
+                m.closePopup();
+                marker.getElement()?.focus();
+              },
+            ),
           {
             closeButton: false,
             className: "mil-popup",
@@ -227,8 +250,19 @@ export function CityMap({
           },
         )
         .addTo(group);
+      // Leaflet leaves focus on the pin; opened from the keyboard, the popup's button takes it.
+      marker.on("popupopen", (event) => {
+        if (document.activeElement !== marker.getElement()) return;
+        event.popup.getElement()?.querySelector<HTMLElement>(".mil-pop-btn")?.focus();
+      });
       markers.current.set(pin.stop.id, marker);
     });
+
+    if (refocus.current) {
+      const target = markers.current.get(refocus.current)?.getElement() ?? el.current;
+      refocus.current = null;
+      target?.focus();
+    }
 
     if (fresh) {
       const animate = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;

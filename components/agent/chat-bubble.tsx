@@ -7,9 +7,9 @@ import { cn } from "@/lib/utils";
 /**
  * The launcher docked in the bottom right corner while the chat panel is
  * minimized. The conversation keeps running underneath; the dot mirrors the
- * live session. `raised` lifts it above a bar along the bottom of the page.
+ * live session. A phone has no room for it next to the bars along the bottom.
  */
-export function ChatBubble({ onOpen, raised = false }: { onOpen: () => void; raised?: boolean }) {
+export function ChatBubble({ onOpen }: { onOpen: () => void }) {
   const { status } = useConversationStatus();
   const live = status === "connected";
   const connecting = status === "connecting";
@@ -20,10 +20,7 @@ export function ChatBubble({ onOpen, raised = false }: { onOpen: () => void; rai
       onClick={onOpen}
       aria-label="Open chat"
       title="Open chat"
-      className={cn(
-        "fixed right-3 z-30 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[var(--shadow-float)] transition-transform duration-150 hover:scale-105 active:scale-95 motion-reduce:transition-none md:right-4 md:bottom-4",
-        raised ? "max-md:bottom-24" : "max-md:bottom-3",
-      )}
+      className="fixed right-4 bottom-4 z-30 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[var(--shadow-float)] transition-transform duration-150 hover:scale-105 active:scale-95 motion-reduce:transition-none max-md:hidden"
     >
       <MessageSquare className="size-6" />
       <span

@@ -18,6 +18,8 @@ export type Giro = {
   previous: Stop[];
   /** Brings the previous itinerary back, and keeps the current one as the new previous. */
   swapWithPrevious: () => void;
+  /** Puts back an itinerary as it was, for undo. Unlike `replaceAll`, it leaves the previous one alone. */
+  restore: (stops: Stop[]) => void;
   remove: (id: string) => void;
   clear: () => void;
 };
@@ -160,10 +162,11 @@ export function useGiro(city: string): Giro {
     save(store, "previous", current);
     save(store, "current", before);
   }, [store, read, readPrevious]);
+  const restore = useCallback((stops: Stop[]) => save(store, "current", stops), [store]);
   const remove = useCallback((id: string) => save(store, "current", read().filter((s) => s.id !== id)), [store, read]);
   const clear = useCallback(() => save(store, "current", EMPTY), [store]);
   return useMemo(
-    () => ({ stops, ready: saved !== null, has, toggle, addMany, replaceAll, previous, swapWithPrevious, remove, clear }),
-    [stops, saved, has, toggle, addMany, replaceAll, previous, swapWithPrevious, remove, clear],
+    () => ({ stops, ready: saved !== null, has, toggle, addMany, replaceAll, previous, swapWithPrevious, restore, remove, clear }),
+    [stops, saved, has, toggle, addMany, replaceAll, previous, swapWithPrevious, restore, remove, clear],
   );
 }

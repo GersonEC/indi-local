@@ -223,12 +223,10 @@ function OnboardingFlow({ saved }: { saved: SavedProfile | null }) {
     <div className="flex flex-1 flex-col bg-background">
       <div className="mx-auto my-auto w-full max-w-[60rem] px-5 py-8">
         <ProgressHeader step={flow.step} />
+        {/* Each passport sits where it shows, so tab and reading order follow the screen: above the step on a phone, beside it after. */}
         <div className="grid items-start gap-8 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-          <div className="min-w-0 max-md:order-2">
-            <StepScreen key={flow.epoch} flow={flow} />
-          </div>
-          <div className="min-w-0 max-md:order-1 md:sticky md:top-24">
-            <details className="group md:hidden">
+          <div className="min-w-0 md:hidden">
+            <details className="group">
               <summary
                 className="onb-passport flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-[1.75rem] py-3 pr-3 pl-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground [&::-webkit-details-marker]:hidden"
                 style={{ background: page.tint, color: page.ink }}
@@ -248,22 +246,28 @@ function OnboardingFlow({ saved }: { saved: SavedProfile | null }) {
                 <Passport id="passport-stamp-sm" title={title} page={page} rows={rows} ready={ready} place={place} />
               </div>
             </details>
-            <div className="hidden md:block">
-              <Passport id="passport-stamp-md" title={title} page={page} rows={rows} ready={ready} place={place} />
-            </div>
+          </div>
+          <div className="min-w-0">
+            <StepScreen key={flow.epoch} flow={flow} />
+          </div>
+          <div className="hidden min-w-0 md:sticky md:top-24 md:block">
+            <Passport id="passport-stamp-md" title={title} page={page} rows={rows} ready={ready} place={place} />
           </div>
         </div>
       </div>
-      <div className="flex justify-center px-5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-11 px-3 text-sm font-medium text-muted-foreground"
-          onClick={flow.reset}
-        >
-          Reset
-        </Button>
-      </div>
+      {/* One tap wipes the whole passport, so it's a tool for testing, not for travelers; they have "Ricomincia" at the end. */}
+      {process.env.NODE_ENV !== "production" ? (
+        <div className="flex justify-center px-5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 px-3 text-sm font-medium text-muted-foreground"
+            onClick={flow.reset}
+          >
+            Reset
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

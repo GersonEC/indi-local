@@ -226,7 +226,7 @@ function AddButton({ local, place, giro }: { local: Creator; place: Place; giro:
       aria-pressed={added}
       aria-label={added ? `Togli ${place.name} dall’itinerario` : `Aggiungi ${place.name} all’itinerario`}
       onClick={() => giro.toggle(stopOf(local.id, place))}
-      className="mil-add grid size-10 cursor-pointer place-items-center rounded-full select-none"
+      className="mil-add relative grid size-10 cursor-pointer place-items-center rounded-full select-none before:absolute before:-inset-0.5"
       style={added ? { background: local.tint, color: local.ink } : undefined}
     >
       {added ? <Check aria-hidden="true" className="size-5" strokeWidth={2.5} /> : <Plus aria-hidden="true" className="size-5" strokeWidth={2.5} />}

@@ -149,7 +149,6 @@ function StepEnter({ mounted, children }: { mounted: RefObject<boolean>; childre
 }
 
 function ChoiceGroup({
-  name,
   field,
   legend,
   options,
@@ -164,7 +163,6 @@ function ChoiceGroup({
   onPick,
   children,
 }: {
-  name: string;
   field: string;
   legend?: string;
   options: readonly ChoiceOption[];
@@ -181,9 +179,13 @@ function ChoiceGroup({
 }) {
   const layoutClass =
     layout === "wrap" ? "flex flex-wrap gap-2" : density === "lg" ? "flex flex-col gap-3" : "flex flex-col gap-2";
+  // A press counts only when it starts and ends on the same option with the main button.
+  const pressed = useRef<string | null>(null);
 
   function advanceOnPointer(optionValue: string, event: PointerEvent) {
-    if (multiple) return;
+    const started = pressed.current === optionValue;
+    pressed.current = null;
+    if (multiple || !started || event.button !== 0) return;
     if (event.pointerType !== "mouse" && event.pointerType !== "touch" && event.pointerType !== "pen") return;
     const should = typeof auto === "function" ? auto(optionValue) : Boolean(auto);
     if (should) onPick(optionValue, true);
@@ -200,6 +202,12 @@ function ChoiceGroup({
     return (
       <Label
         key={option.value}
+        onPointerDown={(event) => {
+          pressed.current = event.button === 0 ? option.value : null;
+        }}
+        onPointerCancel={() => {
+          pressed.current = null;
+        }}
         onPointerUp={(event) => advanceOnPointer(option.value, event)}
         className={cn(
           "onb-press cursor-pointer items-start text-left text-base font-normal select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foreground",
@@ -247,13 +255,11 @@ function ChoiceGroup({
       id={`field-${field}`}
       aria-invalid={invalid || undefined}
       aria-describedby={message ? "onboarding-error" : undefined}
+      // Without a legend of its own, the group takes its name from the step's question.
+      aria-labelledby={legend ? undefined : "onboarding-title"}
       className="m-0 min-w-0 scroll-mt-24 border-0 p-0"
     >
-      {legend ? (
-        <legend className="mb-2 text-base font-medium">{legend}</legend>
-      ) : (
-        <legend className="sr-only">{name}</legend>
-      )}
+      {legend ? <legend className="mb-2 text-base font-medium">{legend}</legend> : null}
       {multiple ? (
         <div className={layoutClass}>{choices}</div>
       ) : (
@@ -535,7 +541,6 @@ function StepFields({ flow }: { flow: Onboarding }) {
     case "when":
       return (
         <ChoiceGroup
-          name="days"
           field="days"
           options={DAYS.map((day) => ({ value: String(day.value), label: day.label }))}
           value={answers.days ? String(answers.days) : undefined}
@@ -551,7 +556,6 @@ function StepFields({ flow }: { flow: Onboarding }) {
       return (
         <div>
           <ChoiceGroup
-            name="who"
             field="who"
             options={GROUPS}
             value={answers.group}
@@ -579,7 +583,6 @@ function StepFields({ flow }: { flow: Onboarding }) {
     case "loves":
       return (
         <ChoiceGroup
-          name={flow.step}
           field={flow.step}
           multiple
           options={INTERESTS}
@@ -594,7 +597,6 @@ function StepFields({ flow }: { flow: Onboarding }) {
     case "pace":
       return (
         <ChoiceGroup
-          name="pace"
           field="pace"
           options={PACES}
           value={answers.pace}
@@ -609,7 +611,6 @@ function StepFields({ flow }: { flow: Onboarding }) {
     case "budget":
       return (
         <ChoiceGroup
-          name="budget"
           field="budget"
           options={BUDGETS}
           value={answers.budget}
@@ -624,7 +625,6 @@ function StepFields({ flow }: { flow: Onboarding }) {
     case "meet":
       return (
         <ChoiceGroup
-          name="meet"
           field="meet"
           options={MEETS}
           value={answers.meet}
@@ -639,7 +639,6 @@ function StepFields({ flow }: { flow: Onboarding }) {
     case "transport":
       return (
         <ChoiceGroup
-          name="transport"
           field="transport"
           options={TRANSPORTS}
           value={answers.transport}
@@ -670,7 +669,6 @@ function StepFields({ flow }: { flow: Onboarding }) {
     case "whoLocal":
       return (
         <ChoiceGroup
-          name="whoLocal"
           field="whoLocal"
           options={LOCAL_TYPES}
           value={answers.localType}
@@ -685,7 +683,6 @@ function StepFields({ flow }: { flow: Onboarding }) {
     case "offers":
       return (
         <ChoiceGroup
-          name="offers"
           field="offers"
           multiple
           options={OFFERS}
@@ -740,7 +737,6 @@ function StepFields({ flow }: { flow: Onboarding }) {
       return (
         <div className="flex flex-col gap-6">
           <ChoiceGroup
-            name="languages"
             field="langs"
             legend="Lingue"
             multiple
@@ -753,7 +749,6 @@ function StepFields({ flow }: { flow: Onboarding }) {
           density="md"
           />
           <ChoiceGroup
-            name="availability"
             field="availability"
             legend="Quando ci sei"
             multiple
@@ -775,7 +770,6 @@ function StepFields({ flow }: { flow: Onboarding }) {
       return (
         <div className="flex flex-col gap-5">
           <ChoiceGroup
-            name="price"
             field="price"
             options={PRICE_MODES}
             value={answers.priceMode}
@@ -920,7 +914,6 @@ function ProofFields({ flow }: { flow: Onboarding }) {
       {showSocial ? (
         <>
           <ChoiceGroup
-            name="platform"
             field="platform"
             legend="Piattaforma"
             options={PLATFORMS}
@@ -945,7 +938,6 @@ function ProofFields({ flow }: { flow: Onboarding }) {
             onChange={(event) => flow.onEdit({ socialUrl: event.target.value })}
           />
           <ChoiceGroup
-            name="followers"
             field="followers"
             legend="Follower, a fasce"
             options={FOLLOWERS}
@@ -960,7 +952,6 @@ function ProofFields({ flow }: { flow: Onboarding }) {
       ) : null}
       {showPrompt ? (
         <ChoiceGroup
-          name="prompt"
           field="prompt"
           legend={showSocial ? "Oppure registra, con uno spunto" : "Scegli lo spunto"}
           options={PROMPTS}
@@ -1018,7 +1009,6 @@ function ContactFields({ flow }: { flow: Onboarding }) {
         onChange={(event) => flow.onEdit({ name: event.target.value })}
       />
       <ChoiceGroup
-        name="channel"
         field="channel"
         options={[
           { value: "email", label: "Email" },

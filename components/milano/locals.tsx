@@ -3,8 +3,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, Minus, Play, X } from "lucide-react";
+import { DropdownMenu } from "radix-ui";
 import { AiBadge } from "@/components/ui/ai-badge";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSavedProfile } from "@/components/onboarding/saved";
 import { cn } from "@/lib/utils";
 import { useMapRequest } from "./assistant";
@@ -12,11 +12,13 @@ import { CategoryFilters } from "./category-filters";
 import { cityData, itineraryHref, localsIn, type CityData } from "./city-data";
 import { CityMap, type MapFocus, type MapPadding, type Pin } from "./city-map";
 import { CATEGORIES, countByCategory, inCategories, type CategoryId } from "./filters";
+import { rescueFocus } from "./focus";
 import { localOf, sameStops, stopOf, useGiro, type Giro, type Stop } from "./giro";
 import { formatKm, formatMinutes } from "./itinerary";
 import { AllPanel, Avatar, LocalPanel } from "./local-panel";
 import type { Creator } from "./milano";
 import { travelOf } from "./plan";
+import { UndoToast, useUndo } from "./undo-toast";
 import "./milano.css";
 
 const TILTS = ["-4deg", "3deg", "-2deg", "4deg", "-3deg"];
@@ -182,6 +184,24 @@ export function CityLocals({ slug }: { slug: string }) {
     setLocalId(id);
     if (id) setVideosChoice(true);
   }, []);
+
+  // Whatever takes stops out of the itinerary can be undone for a few seconds.
+  const { offer, offerUndo, dismiss } = useUndo();
+  const changeStops = (change: () => void, message: string, focusAfterUndo: string) => {
+    const before = giro.stops;
+    change();
+    offerUndo(message, () => {
+      giro.restore(before);
+      rescueFocus(focusAfterUndo, STRIP_MAIN, STRIP_ID);
+    });
+  };
+  const removeStop = (stop: Stop) => changeStops(() => giro.remove(stop.id), `Tappa tolta: ${stop.name}`, stripRemoveId(stop.id));
+  const clearStops = () => changeStops(giro.clear, "Itinerario svuotato", STRIP_MAIN);
+  const takeProposal = () => changeStops(() => giro.replaceAll(planStops), "Itinerario sostituito con la proposta", STRIP_MAIN);
+  const addProposal = () => {
+    if (giro.stops.length === 0) giro.addMany(planStops);
+    else changeStops(() => giro.addMany(planStops), "Tappe aggiunte dopo le tue", STRIP_MAIN);
+  };
 
   const pins = usePins(visible, giro.stops, focused, showPlan ? planStops : NO_STOPS, showOwn, numbers);
   const compare = comparing
@@ -382,11 +402,21 @@ export function CityLocals({ slug }: { slug: string }) {
         proposal={showPlan ? planStops : null}
         numbers={numbers}
         compare={compare}
-        onAddProposal={() => giro.addMany(planStops)}
-        onUseProposal={() => giro.replaceAll(planStops)}
+        onAddProposal={addProposal}
+        onUseProposal={takeProposal}
         onDiscardProposal={clearPreview}
-        // The chat bubble takes the bottom right corner of a phone.
-        className={cn(city.chat && "max-md:right-[4.75rem]")}
+        onShow={showStop}
+        onRemove={removeStop}
+        onClear={clearStops}
+      />
+
+      <UndoToast
+        offer={offer}
+        onDismiss={dismiss}
+        className={cn(
+          "absolute inset-x-3 z-30 md:right-[5.5rem] md:left-4",
+          tallStrip ? "bottom-[8.25rem] md:bottom-[8.5rem]" : "bottom-[4.75rem] md:bottom-20",
+        )}
       />
     </div>
   );
@@ -557,55 +587,82 @@ type Compare = {
   planTitle: string;
 };
 
-/** A dropdown that switches the map between the visitor's itinerary, the assistant's, and both at once. */
+/** A menu that switches the map between the visitor's itinerary, the assistant's, and both at once. */
 function CompareMenu({ compare }: { compare: Compare }) {
-  const [open, setOpen] = useState(false);
   const options: { id: CompareView; label: string; detail: string }[] = [
     { id: "mine", label: "Il mio", detail: compare.ownTitle },
     { id: "ai", label: "Proposta dell’AI", detail: compare.planTitle },
     { id: "both", label: "Entrambi", detail: "Il tuo tratteggiato, quello dell’AI continuo" },
   ];
   const current = options.find((option) => option.id === compare.view) ?? options[1];
+  const shown = `${current.label.replace("Proposta dell’AI", "AI")} (${compare.counts[compare.view]})`;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
         <button
           type="button"
-          aria-label="Confronta gli itinerari"
-          className="mil-press mil-ghost inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-white/10 pr-3 pl-4 text-sm font-semibold whitespace-nowrap select-none"
+          aria-label={`${shown}, confronta gli itinerari`}
+          className={cn(
+            "mil-press mil-ghost inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-white/10 pr-3 pl-4 text-sm font-semibold whitespace-nowrap select-none",
+            HIT,
+          )}
         >
-          {current.label.replace("Proposta dell’AI", "AI")} ({compare.counts[compare.view]})
+          {shown}
           <ChevronDown aria-hidden="true" className="size-4 opacity-70" />
         </button>
-      </PopoverTrigger>
-      <PopoverContent side="top" align="start" sideOffset={12} className="w-72 gap-0.5 rounded-2xl p-1.5">
-        {options.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            aria-pressed={compare.view === option.id}
-            onClick={() => {
-              compare.onView(option.id);
-              setOpen(false);
-            }}
-            className="flex min-h-11 w-full cursor-pointer items-start gap-2 rounded-xl px-3 py-2 text-start select-none hover:bg-muted"
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold">
-                {option.label} <span className="font-normal text-muted-foreground">({compare.counts[option.id]})</span>
-              </span>
-              <span className="block text-xs leading-snug text-muted-foreground">{option.detail}</span>
-            </span>
-            {compare.view === option.id ? <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : null}
-          </button>
-        ))}
-      </PopoverContent>
-    </Popover>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          side="top"
+          align="start"
+          sideOffset={12}
+          className="z-50 w-72 origin-(--radix-dropdown-menu-content-transform-origin) rounded-2xl bg-popover p-1.5 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+        >
+          <DropdownMenu.RadioGroup value={compare.view} onValueChange={(value) => compare.onView(value as CompareView)}>
+            {options.map((option) => (
+              <DropdownMenu.RadioItem
+                key={option.id}
+                value={option.id}
+                className="flex min-h-11 w-full cursor-pointer items-start gap-2 rounded-xl px-3 py-2 text-start outline-none select-none data-highlighted:bg-muted"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">
+                    {option.label} <span className="font-normal text-muted-foreground">({compare.counts[option.id]})</span>
+                  </span>
+                  <span className="block text-xs leading-snug text-muted-foreground">{option.detail}</span>
+                </span>
+                <span className="mt-0.5 size-4 shrink-0">
+                  <DropdownMenu.ItemIndicator>
+                    <Check aria-hidden="true" className="size-4" />
+                  </DropdownMenu.ItemIndicator>
+                </span>
+              </DropdownMenu.RadioItem>
+            ))}
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }
 
+/** Grows a 40px control's hit area to 44px without changing how it looks. */
+const HIT = "relative before:absolute before:-inset-0.5";
+
+/** The strip's main action, where focus goes when the control that had it goes away. */
+const STRIP_ID = "mil-strip";
+const STRIP_MAIN = "mil-strip-main";
+const stripRemoveId = (id: string) => `mil-strip-x-${id}`;
+
+/** Focus moves on once the strip has redrawn after an action. */
+function afterStripAction(action: () => void) {
+  return () => {
+    action();
+    rescueFocus(STRIP_MAIN, STRIP_ID);
+  };
+}
+
 const STRIP =
-  "mil-float absolute inset-x-3 bottom-3 z-10 mx-auto max-w-[52rem] bg-foreground text-background md:right-[5.5rem] md:bottom-4 md:left-4";
+  "mil-float absolute inset-x-3 bottom-3 z-10 mx-auto max-w-[52rem] bg-foreground text-background outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground md:right-[5.5rem] md:bottom-4 md:left-4";
 /** Stops on top with the whole width, actions underneath. The corners follow the buttons inside, 8px in. */
 const STRIP_TALL = "grid gap-1.5 rounded-[1.75rem] p-2";
 
@@ -631,6 +688,9 @@ function GiroStrip({
   onAddProposal,
   onUseProposal,
   onDiscardProposal,
+  onShow,
+  onRemove,
+  onClear,
   className,
 }: {
   giro: Giro;
@@ -649,26 +709,38 @@ function GiroStrip({
   /** Makes the proposal the whole itinerary. */
   onUseProposal: () => void;
   onDiscardProposal: () => void;
+  /** Flies the map to a stop and opens its card. */
+  onShow: (stop: Stop) => void;
+  onRemove: (stop: Stop) => void;
+  onClear: () => void;
   className?: string;
 }) {
   if (proposal) {
     return (
-      <div className={cn(STRIP, STRIP_TALL, className)}>
+      <div id={STRIP_ID} tabIndex={-1} className={cn(STRIP, STRIP_TALL, className)}>
         <div className="flex min-w-0 items-center gap-2">
           {compare ? <CompareMenu compare={compare} /> : null}
-          <ol className="mil-rail mil-rail-quiet flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 sm:gap-1.5">
+          <ol className="mil-rail mil-rail-quiet flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 max-sm:justify-center-safe sm:gap-1.5">
             {proposal.map((stop, i) => {
               const local = localOf(stop.localId);
+              const number = numbers?.get(stop.id) ?? i + 1;
               return (
                 <Fragment key={stop.id}>
                   {i > 0 ? <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 opacity-50 max-sm:hidden" /> : null}
-                  <li className="flex shrink-0 items-center gap-1 rounded-full p-1" style={{ background: local.tint, color: local.ink }}>
-                    <span className="grid size-6 place-items-center rounded-full bg-foreground text-xs font-semibold text-background tabular-nums">
-                      {numbers?.get(stop.id) ?? i + 1}
-                    </span>
-                    <span className="max-w-[11rem] truncate pr-2 pl-1 text-sm font-semibold max-sm:sr-only" title={stop.name}>
-                      {stop.name}
-                    </span>
+                  <li className="shrink-0">
+                    <button
+                      type="button"
+                      aria-label={`Tappa ${number}: mostra ${stop.name} sulla mappa`}
+                      title={stop.name}
+                      onClick={() => onShow(stop)}
+                      className="mil-press flex cursor-pointer items-center gap-1 rounded-full p-1 select-none"
+                      style={{ background: local.tint, color: local.ink }}
+                    >
+                      <span className="grid size-6 place-items-center rounded-full bg-foreground text-xs font-semibold text-background tabular-nums">
+                        {number}
+                      </span>
+                      <span className="max-w-[11rem] truncate pr-2 pl-1 text-sm font-semibold max-sm:sr-only">{stop.name}</span>
+                    </button>
                   </li>
                 </Fragment>
               );
@@ -680,35 +752,48 @@ function GiroStrip({
           <div className="ml-auto flex items-center gap-1.5 max-sm:flex-1 sm:gap-2">
             <button
               type="button"
-              onClick={onDiscardProposal}
-              className="mil-press mil-ghost h-10 shrink-0 cursor-pointer rounded-full bg-white/10 px-4 text-sm font-semibold select-none max-sm:flex-auto max-sm:px-2.5"
+              onClick={afterStripAction(onDiscardProposal)}
+              className={cn(
+                "mil-press mil-ghost h-10 shrink-0 cursor-pointer rounded-full bg-white/10 px-4 text-sm font-semibold select-none max-sm:flex-auto max-sm:px-2.5",
+                HIT,
+              )}
             >
               Scarta
             </button>
             {giro.stops.length > 0 ? (
               <>
+                {/* On a phone the short labels have to do; the toast after each says what happened, with undo. */}
                 <button
+                  id={STRIP_MAIN}
                   type="button"
-                  onClick={onAddProposal}
-                  title="Aggiungi queste tappe dopo quelle del tuo itinerario"
-                  className="mil-press mil-light inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-background px-4 text-sm font-semibold whitespace-nowrap text-foreground select-none max-sm:flex-auto max-sm:px-2.5"
+                  onClick={afterStripAction(onAddProposal)}
+                  className={cn(
+                    "mil-press mil-light inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-background px-4 text-sm font-semibold whitespace-nowrap text-foreground select-none max-sm:flex-auto max-sm:px-2.5",
+                    HIT,
+                  )}
                 >
-                  Aggiungi
+                  Aggiungi<span className="max-sm:hidden">&nbsp;in coda</span>
                 </button>
                 <button
                   type="button"
-                  onClick={onUseProposal}
-                  title="Sostituisci il tuo itinerario con questo"
-                  className="mil-press mil-ghost inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 px-4 text-sm font-semibold whitespace-nowrap select-none max-sm:flex-auto max-sm:px-2.5"
+                  onClick={afterStripAction(onUseProposal)}
+                  className={cn(
+                    "mil-press mil-ghost inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 px-4 text-sm font-semibold whitespace-nowrap select-none max-sm:flex-auto max-sm:px-2.5",
+                    HIT,
+                  )}
                 >
-                  Sostituisci
+                  Sostituisci<span className="max-sm:hidden">&nbsp;il mio</span>
                 </button>
               </>
             ) : (
               <button
+                id={STRIP_MAIN}
                 type="button"
-                onClick={onAddProposal}
-                className="mil-press mil-light inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-background px-4 text-sm font-semibold whitespace-nowrap text-foreground select-none max-sm:flex-auto"
+                onClick={afterStripAction(onAddProposal)}
+                className={cn(
+                  "mil-press mil-light inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-background px-4 text-sm font-semibold whitespace-nowrap text-foreground select-none max-sm:flex-auto",
+                  HIT,
+                )}
               >
                 Approva itinerario
               </button>
@@ -720,27 +805,38 @@ function GiroStrip({
   }
   if (giro.stops.length > 0) {
     return (
-      <div className={cn(STRIP, STRIP_TALL, className)}>
+      <div id={STRIP_ID} tabIndex={-1} className={cn(STRIP, STRIP_TALL, className)}>
         <div className="flex min-w-0 items-center gap-2">
           {compare ? <CompareMenu compare={compare} /> : null}
-          <ol className="mil-rail mil-rail-quiet flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 sm:gap-1.5">
+          <ol className="mil-rail mil-rail-quiet flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 max-sm:justify-center-safe sm:gap-1.5">
             {giro.stops.map((stop, i) => {
               const local = localOf(stop.localId);
               return (
                 <Fragment key={stop.id}>
                   {i > 0 ? <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 opacity-50 max-sm:hidden" /> : null}
-                  <li className="mil-in flex shrink-0 items-center gap-1 rounded-full p-1" style={{ background: local.tint, color: local.ink }}>
-                    <span className="grid size-6 place-items-center rounded-full bg-foreground text-xs font-semibold text-background tabular-nums">
-                      {i + 1}
-                    </span>
-                    <span className="max-w-[11rem] truncate pl-1 text-sm font-semibold max-sm:sr-only" title={stop.name}>
-                      {stop.name}
-                    </span>
+                  <li className="mil-in flex shrink-0 items-center rounded-full" style={{ background: local.tint, color: local.ink }}>
                     <button
                       type="button"
+                      aria-label={`Tappa ${i + 1}: mostra ${stop.name} sulla mappa`}
+                      title={stop.name}
+                      onClick={() => onShow(stop)}
+                      className="mil-press flex cursor-pointer items-center gap-1 rounded-full p-1 select-none"
+                    >
+                      <span className="grid size-6 place-items-center rounded-full bg-foreground text-xs font-semibold text-background tabular-nums">
+                        {i + 1}
+                      </span>
+                      <span className="max-w-[11rem] truncate pl-1 text-sm font-semibold max-sm:sr-only">{stop.name}</span>
+                    </button>
+                    <button
+                      id={stripRemoveId(stop.id)}
+                      type="button"
                       aria-label={`Togli ${stop.name}`}
-                      onClick={() => giro.remove(stop.id)}
-                      className="relative grid size-6 cursor-pointer place-items-center rounded-full before:absolute before:-inset-2 max-sm:hidden"
+                      onClick={() => {
+                        const next = giro.stops[i + 1] ?? giro.stops[i - 1];
+                        onRemove(stop);
+                        rescueFocus(next ? stripRemoveId(next.id) : STRIP_MAIN, STRIP_MAIN, STRIP_ID);
+                      }}
+                      className="relative mr-1 grid size-6 cursor-pointer place-items-center rounded-full before:absolute before:-inset-2 max-sm:hidden"
                     >
                       <X aria-hidden="true" className="size-3.5" />
                     </button>
@@ -755,14 +851,21 @@ function GiroStrip({
           <div className="ml-auto flex items-center gap-1.5 max-sm:flex-1 sm:gap-2">
             <button
               type="button"
-              onClick={giro.clear}
-              className="mil-press mil-ghost h-10 shrink-0 cursor-pointer rounded-full bg-white/10 px-4 text-sm font-semibold select-none max-sm:flex-auto max-sm:px-3"
+              onClick={afterStripAction(onClear)}
+              className={cn(
+                "mil-press mil-ghost h-10 shrink-0 cursor-pointer rounded-full bg-white/10 px-4 text-sm font-semibold select-none max-sm:flex-auto max-sm:px-3",
+                HIT,
+              )}
             >
               Svuota
             </button>
             <Link
+              id={STRIP_MAIN}
               href={itinerary}
-              className="mil-press mil-light inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-full bg-background pr-3 pl-4 text-sm font-semibold whitespace-nowrap text-foreground select-none max-sm:flex-auto max-sm:pr-2.5 max-sm:pl-3"
+              className={cn(
+                "mil-press mil-light inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-full bg-background pr-3 pl-4 text-sm font-semibold whitespace-nowrap text-foreground select-none max-sm:flex-auto max-sm:pr-2.5 max-sm:pl-3",
+                HIT,
+              )}
             >
               Vedi itinerario
               <ChevronRight aria-hidden="true" className="size-4" />
@@ -773,18 +876,29 @@ function GiroStrip({
     );
   }
   return (
-    <div className={cn(STRIP, "flex items-center gap-2 rounded-full py-2 pr-2 pl-5 sm:gap-3", className)}>
-      {compare ? <CompareMenu compare={compare} /> : <span className="shrink-0 text-sm font-semibold">Il tuo itinerario</span>}
+    <div id={STRIP_ID} tabIndex={-1} className={cn(STRIP, "flex items-center gap-2 rounded-full py-2 pr-2 pl-5 sm:gap-3", className)}>
+      {compare ? (
+        <CompareMenu compare={compare} />
+      ) : (
+        <span className="shrink-0 text-sm font-semibold max-sm:sr-only">Il tuo itinerario</span>
+      )}
       {giro.ready ? (
         <>
-          <span className="min-w-0 flex-1 truncate py-2.5 text-sm text-background/70">
-            Vuoto, per ora. Tocca + su un posto per aggiungerlo.
+          {/* Wraps rather than truncates: it's the only hint for how to start. */}
+          <span className="line-clamp-2 min-w-0 flex-1 py-1 text-sm leading-snug text-pretty text-background/70">
+            <span className="sm:hidden">Itinerario vuoto. </span>
+            <span className="max-sm:hidden">Vuoto, per ora. </span>
+            Tocca un posto per aggiungerlo.
           </span>
           {onCreatePlan ? (
             <button
+              id={STRIP_MAIN}
               type="button"
               onClick={onCreatePlan}
-              className="mil-press mil-light inline-flex h-10 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-background pr-3 pl-4 text-sm font-semibold whitespace-nowrap text-foreground select-none"
+              className={cn(
+                "mil-press mil-light inline-flex h-10 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-background pr-3 pl-4 text-sm font-semibold whitespace-nowrap text-foreground select-none",
+                HIT,
+              )}
             >
               Crea itinerario
               <ChevronRight aria-hidden="true" className="size-4" />

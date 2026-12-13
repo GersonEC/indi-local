@@ -47,8 +47,6 @@ type AgentChatProps = {
    * already minimized itself by the time this runs.
    */
   onShowGuide: (guideId: string) => void;
-  /** Lifts the bubble clear of a bar along the bottom of the page. */
-  raised?: boolean;
   /** The chat panel opened or went back to the bubble. */
   onOpenChange?: (open: boolean) => void;
   /** The assistant is choosing places for an itinerary, or has stopped. */
@@ -71,7 +69,6 @@ export function AgentChat({
   city,
   onViewOnMap,
   onShowGuide,
-  raised = false,
   onChoosing,
   onPlan,
   onOpenChange,
@@ -448,7 +445,7 @@ export function AgentChat({
           }}
         />
       </div>
-      {!open && <ChatBubble raised={raised} onOpen={() => setOpen(true)} />}
+      {!open && <ChatBubble onOpen={() => setOpen(true)} />}
     </ConversationProvider>
   );
 }

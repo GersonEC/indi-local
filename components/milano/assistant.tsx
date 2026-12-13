@@ -146,9 +146,6 @@ export function CityAssistant({ children }: { children: ReactNode }) {
     [request, done, choosing, chatOpen, plan, clearPreview, createPlan],
   );
 
-  // The itinerary has no bar along the bottom, a guide's profile page does.
-  const onProfile = page !== undefined && page !== "itinerario";
-
   return (
     <AssistantContext.Provider value={value}>
       {children}
@@ -157,8 +154,6 @@ export function CityAssistant({ children }: { children: ReactNode }) {
           <Suspense fallback={null}>
             <Chat
               city={city.slug}
-              // The mobile booking bar sits along the bottom of a profile page.
-              raised={onProfile}
               onViewOnMap={(id) => ask("place", id)}
               onShowGuide={(id) => ask("guide", id)}
               onChoosing={setChoosing}
@@ -178,7 +173,6 @@ export function CityAssistant({ children }: { children: ReactNode }) {
 
 type ChatProps = {
   city: string;
-  raised: boolean;
   onViewOnMap: (placeId: string) => void;
   onShowGuide: (guideId: string) => void;
   onChoosing: (choosing: boolean) => void;
@@ -187,12 +181,11 @@ type ChatProps = {
 };
 
 /** The chat, with the message the URL asks it to start with, if any. */
-function Chat({ city, raised, onViewOnMap, onShowGuide, onChoosing, onPlan, onOpenChange }: ChatProps) {
+function Chat({ city, onViewOnMap, onShowGuide, onChoosing, onPlan, onOpenChange }: ChatProps) {
   const requested = LAUNCH_PROMPTS[useSearchParams().get(LAUNCH_PARAM) ?? ""];
   return (
     <AgentChat
       city={city}
-      raised={raised}
       onViewOnMap={onViewOnMap}
       onShowGuide={onShowGuide}
       onChoosing={onChoosing}
