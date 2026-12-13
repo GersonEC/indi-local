@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Download, Footprints, Info, TramFront, X } from "lucide-react";
 import { track } from "@/lib/track";
@@ -10,6 +10,7 @@ import { CityMap, type MapPadding } from "./city-map";
 import { rescueFocus } from "./focus";
 import { useGiro } from "./giro";
 import { formatKm, itineraryOf, legLabel, type Itinerary, type ItineraryStop, type Tip } from "./itinerary";
+import { DownloadDialog } from "./itinerary-download";
 import { Avatar } from "./local-panel";
 import type { Creator } from "./milano";
 import { eyebrow, primaryButton } from "./profile-parts";
@@ -32,6 +33,12 @@ export function CityItinerary({ slug }: { slug: string }) {
   const it = itineraryOf(giro.stops);
   const pins = useMemo(() => giro.stops.map((stop, i) => ({ stop, added: true, number: i + 1 })), [giro.stops]);
   const { offer, offerUndo, dismiss } = useUndo();
+  const [asking, setAsking] = useState(false);
+
+  function askEmail(from: string) {
+    track("itinerary_download_clicked", city.slug, { stops: it.stops.length, from });
+    setAsking(true);
+  }
 
   // From a card, focus moves on to the next card; from the map, the map keeps it.
   function removeStop(id: string, name: string, fromCard: boolean) {
@@ -92,7 +99,7 @@ export function CityItinerary({ slug }: { slug: string }) {
             Il tuo itinerario
           </h1>
           <p className="mt-3 text-sm text-muted-foreground tabular-nums">{giro.ready ? stats(it) : "\u00a0"}</p>
-          <DownloadButton city={city.slug} stops={it.stops.length} from="top" className="mt-5 max-sm:w-full" />
+          <DownloadButton onClick={() => askEmail("top")} className="mt-5 max-sm:w-full" />
         </header>
 
         <ol aria-label="Tappe in ordine" className="mt-8">
@@ -159,22 +166,20 @@ export function CityItinerary({ slug }: { slug: string }) {
           </section>
         ) : null}
 
-        <DownloadButton city={city.slug} stops={it.stops.length} from="bottom" className="mt-14 w-full" />
+        <DownloadButton onClick={() => askEmail("bottom")} className="mt-14 w-full" />
       </div>
       {toast}
+      <DownloadDialog open={asking} onClose={() => setAsking(false)} city={city} itinerary={it} summary={stats(it)} />
     </div>
   );
 }
 
-/** Opens the print dialog, where the itinerary can be saved as a PDF. The print styles leave only the stops. */
-function DownloadButton({ city, stops, from, className }: { city: string; stops: number; from: string; className?: string }) {
+function DownloadButton({ onClick, className }: { onClick: () => void; className?: string }) {
   return (
     <button
       type="button"
-      onClick={() => {
-        track("itinerary_download_clicked", city, { stops, from });
-        window.print();
-      }}
+      aria-haspopup="dialog"
+      onClick={onClick}
       className={cn(primaryButton, "cursor-pointer print:hidden", className)}
     >
       <Download aria-hidden="true" className="size-4" />

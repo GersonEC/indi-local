@@ -1,7 +1,6 @@
 "use server";
 
 import { neon } from "@neondatabase/serverless";
-
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function db() {
@@ -10,7 +9,7 @@ function db() {
   return neon(url);
 }
 
-/** Store one landing-page signup. A repeat address is kept once. */
+/** Store one email from the landing page or an itinerary download. A repeat address is kept once. */
 export async function saveLead(email: string) {
   const value = email.trim().toLowerCase();
   if (!EMAIL.test(value) || value.length > 320) return { ok: false as const };
