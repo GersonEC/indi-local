@@ -51,13 +51,15 @@ type AssistantContextValue = {
   choosing: boolean;
   /** The chat panel is open, so on a wide screen the map keeps its own panel clear of it. */
   chatOpen: boolean;
-  /** The itinerary the assistant chose, day by day, to draw on the map. Not the visitor's own itinerary. */
-  preview: Stop[][] | null;
+  /**
+   * The days of the last itinerary the assistant chose. It is saved as the
+   * visitor's itinerary as soon as it lands; the map keeps its days while the
+   * visitor changes it.
+   */
+  plan: Stop[][] | null;
   /** Counts the itineraries chosen, and never resets, so the map frames each new one once. */
-  previewToken: number;
-  /** Takes the chosen itinerary off the map. */
-  clearPreview: () => void;
-  /** Proposes an itinerary on a map without the chat; null where the chat does it. */
+  planToken: number;
+  /** Plans an itinerary on a map without the chat; null where the chat does it. */
   createPlan: (() => void) | null;
 };
 
@@ -66,9 +68,8 @@ const AssistantContext = createContext<AssistantContextValue>({
   done: () => {},
   choosing: false,
   chatOpen: false,
-  preview: null,
-  previewToken: 0,
-  clearPreview: () => {},
+  plan: null,
+  planToken: 0,
   createPlan: null,
 });
 
@@ -122,34 +123,28 @@ export function CityAssistant({ children }: { children: ReactNode }) {
   }, []);
 
   const { replaceAll } = useGiro(city?.slug ?? "");
-  // An approved plan is already the visitor's choice, like the one asked for
-  // from onboarding, so it becomes the itinerary right away. What was there
-  // stays available as the previous itinerary.
+  // The assistant's itinerary becomes the visitor's right away, for them to
+  // change as they like. What was there stays available as the previous itinerary.
   const showPlan = useCallback(
-    (days: Stop[][], approved = false) => {
+    (days: Stop[][]) => {
       setPlan((current) => ({ days, token: current.token + 1 }));
-      if (approved) replaceAll(days.flat());
+      replaceAll(days.flat());
     },
     [replaceAll],
   );
-  const clearPreview = useCallback(() => setPlan((current) => (current.days ? { ...current, days: null } : current)), []);
 
   const choosingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const planHere = useCallback(
-    (approved: boolean) => {
-      if (!city) return;
-      clearTimeout(choosingTimer.current);
-      setChoosing(true);
-      choosingTimer.current = setTimeout(() => {
-        setChoosing(false);
-        const days = plannedStops(city);
-        if (days.length) showPlan(days, approved);
-      }, CHOOSING_MS);
-    },
-    [city, showPlan],
-  );
-  const createPlan = useMemo(() => (city && !city.chat ? () => planHere(false) : null), [city, planHere]);
-  const launchPlan = useCallback(() => planHere(true), [planHere]);
+  const planHere = useCallback(() => {
+    if (!city) return;
+    clearTimeout(choosingTimer.current);
+    setChoosing(true);
+    choosingTimer.current = setTimeout(() => {
+      setChoosing(false);
+      const days = plannedStops(city);
+      if (days.length) showPlan(days);
+    }, CHOOSING_MS);
+  }, [city, showPlan]);
+  const createPlan = useMemo(() => (city && !city.chat ? planHere : null), [city, planHere]);
 
   const value = useMemo(
     () => ({
@@ -157,12 +152,11 @@ export function CityAssistant({ children }: { children: ReactNode }) {
       done,
       choosing: choosing && !away,
       chatOpen: chatOpen && !away,
-      preview: plan.days,
-      previewToken: plan.token,
-      clearPreview,
+      plan: plan.days,
+      planToken: plan.token,
       createPlan,
     }),
-    [request, done, choosing, chatOpen, away, plan, clearPreview, createPlan],
+    [request, done, choosing, chatOpen, away, plan, createPlan],
   );
 
   return (
@@ -186,7 +180,7 @@ export function CityAssistant({ children }: { children: ReactNode }) {
         </div>
       ) : city && page === undefined ? (
         <Suspense fallback={null}>
-          <LaunchPlan onLaunch={launchPlan} />
+          <LaunchPlan onLaunch={planHere} />
         </Suspense>
       ) : null}
     </AssistantContext.Provider>
@@ -202,7 +196,7 @@ type ChatProps = {
   onViewOnMap: (placeId: string) => void;
   onShowGuide: (guideId: string) => void;
   onChoosing: (choosing: boolean) => void;
-  onPlan: (days: Stop[][], approved?: boolean) => void;
+  onPlan: (days: Stop[][]) => void;
   onOpenChange: (open: boolean) => void;
 };
 

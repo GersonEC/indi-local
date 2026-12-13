@@ -54,12 +54,11 @@ type AgentChatProps = {
   onOpenChange?: (open: boolean) => void;
   /** The assistant is choosing places for an itinerary, or has stopped. */
   onChoosing?: (choosing: boolean) => void;
-  /** The itinerary the assistant chose, day by day, for the map. */
-  /** `approved`: the visitor already chose this itinerary, so it is saved as theirs. */
-  onPlan?: (days: Stop[][], approved?: boolean) => void;
+  /** The itinerary the assistant chose, day by day. It becomes the visitor's itinerary. */
+  onPlan?: (days: Stop[][]) => void;
   /** The visitor is on a page without this chat. It is hidden, and a voice conversation stops. */
   away?: boolean;
-  /** The itinerary the assistant has on the map, day by day, which edits start from. */
+  /** The days of the itinerary the assistant last put on the map, which edits keep while they still match the saved one. */
   shown?: Stop[][] | null;
   /** A message to send as soon as the chat appears, e.g. from the onboarding button. */
   startWith?: string;
@@ -105,10 +104,6 @@ function describe(place: PlaceHit, number: number) {
     tagline: place.tagline,
     themes: categoriesOf(place.id),
   };
-}
-
-function describeStops(places: PlaceHit[]) {
-  return places.map((place, i) => describe(place, i + 1));
 }
 
 /** Days of places, numbered 1, 2, 3... straight through, the way the map numbers them. */
@@ -309,8 +304,6 @@ export function AgentChat({
   );
 
   const planRef = useRef(onPlan);
-  /** The itinerary asked for up front, from onboarding, is already the visitor's decision. */
-  const approveFirstPlan = useRef(Boolean(startWith));
   useEffect(() => {
     planRef.current = onPlan;
   });
@@ -340,34 +333,28 @@ export function AgentChat({
     shownRef.current = shown;
   });
 
-  /** The itinerary the visitor is looking at, which edits start from, and whether it is theirs already. */
-  const currentItinerary = useCallback((): { kind: "saved" | "proposal"; days: Stop[][] } | null => {
+  /**
+   * The visitor's itinerary, which edits start from, in the days the assistant
+   * gave it while it still matches what is saved; otherwise as one list.
+   */
+  const currentItinerary = useCallback((): Stop[][] | null => {
     const saved = savedRef.current;
-    const proposal = shownRef.current;
-    if (proposal && proposal.flat().length > 0) {
-      if (sameStops(proposal.flat(), saved)) return { kind: "saved", days: proposal };
-      // A proposal whose places are all saved has been kept already.
-      if (!proposal.flat().every((stop) => saved.some((own) => own.id === stop.id))) return { kind: "proposal", days: proposal };
-    }
-    return saved.length > 0 ? { kind: "saved", days: [saved] } : null;
+    if (saved.length === 0) return null;
+    const days = shownRef.current;
+    return days && sameStops(days.flat(), saved) ? days : [saved];
   }, []);
 
   /** Puts an itinerary on the map, and steps the chat aside so the visitor can see it. */
   const presentPlan = useCallback(
-    (plan: Plan, approved: boolean, notice: string) => {
+    (plan: Plan, notice: string) => {
       // On a call the call's findings say it; the chat is not written to until it ends.
       if (!callRef.current) dispatch({ type: "message", id: `plan-${Date.now()}`, role: "notice", text: notice, at: Date.now() });
-      callRef.current?.findings.push(
-        `${notice.replace(/\.$/, "")}${approved ? "" : ", not saved yet"}.`.replace(/^./, (letter) => letter.toUpperCase()),
-      );
+      callRef.current?.findings.push(notice);
       // The itinerary lives on the map, in its panel and the bar along the bottom,
       // so the chat steps aside to leave them in view.
       if (!pinnedRef.current) setOpen(false);
       setLaunching(false);
-      planRef.current?.(
-        plan.days.map((day) => day.stops.map(({ stop }) => stop)),
-        approved,
-      );
+      planRef.current?.(plan.days.map((day) => day.stops.map(({ stop }) => stop)));
     },
     [],
   );
@@ -408,9 +395,7 @@ export function AgentChat({
       }
       const stops = `${plan.stops.length} ${plan.stops.length === 1 ? "stop" : "stops"}`;
       const days = plan.days.length > 1 ? `${plan.days.length} days, ` : "";
-      const approved = approveFirstPlan.current;
-      approveFirstPlan.current = false;
-      presentPlan(plan, approved, `Your itinerary is on the map: ${days}${stops}.`);
+      presentPlan(plan, `Your itinerary is on the map: ${days}${stops}.`);
       const asked =
         typeof parameters?.days === "number"
           ? Math.min(Math.max(Math.round(parameters.days), 1), 4)
@@ -425,11 +410,9 @@ export function AgentChat({
         basedOn: plan.basedOn,
         basedOnSavedInterests: plan.fromProfile,
         matchedWhatWasAsked: plan.matched,
-        savedAsTheirItinerary: approved,
+        savedAsTheirItinerary: true,
         note:
-          (approved
-            ? "The visitor asked for this itinerary themselves, so it is already saved as their itinerary. The chat has closed so they can see it on the map, with the stops listed day by day in a panel beside it. Do not mention any buttons. Do not repeat the interests or list the places. Reply with one short sentence saying it is saved and on the map, and invite changes such as fewer stops, another guide or another theme."
-            : "The chat has closed so the visitor can see the itinerary on the map, with the stops listed day by day in a panel beside it. The bar along the bottom of the map lets them keep it: Approva itinerario when they have nothing saved yet, otherwise Aggiungi, which puts these after what they saved, or Sostituisci, which replaces it. Nothing changes until they press one. Do not repeat the interests or list the places. Reply with one short sentence that invites changes, such as fewer stops, another guide or another theme.") +
+          "This itinerary is already saved as the visitor's itinerary, in place of any they had. The chat has closed so they can see it on the map, with the stops listed day by day in a panel beside it. They can add or remove places straight from the map. Do not mention any buttons. Do not repeat the interests or list the places. Reply with one short sentence saying it is saved and on the map, and invite changes such as fewer stops, another guide or another theme." +
           " The stops are numbered as the visitor sees them, so when they say \"stop 3\" they mean number 3 below. To change one stop, call edit_itinerary rather than making the whole itinerary again." +
           (plan.matched
             ? ""
@@ -443,28 +426,19 @@ export function AgentChat({
     [city, getSavedPreferences, presentPlan],
   );
 
-  /**
-   * The agent's `get_my_itinerary` client tool: what the visitor has saved,
-   * and the itinerary on the map that they have not saved yet, with the
-   * numbers they see on the map.
-   */
+  /** The agent's `get_my_itinerary` client tool: the visitor's itinerary with the numbers they see on the map. */
   const getMyItineraryTool = useCallback(async () => {
-    const saved = savedRef.current;
     const current = currentItinerary();
-    const proposal = current?.kind === "proposal" ? current.days : null;
     if (!current) {
       return JSON.stringify({
         savedStops: 0,
-        note: "The visitor has no itinerary yet, saved or on the map. Offer to create one with create_itinerary.",
+        note: "The visitor has no itinerary yet. Offer to create one with create_itinerary.",
       });
     }
     return JSON.stringify({
-      savedStops: saved.length,
-      saved: describeStops(placesOf([saved])[0] ?? []),
-      proposalOnTheMap: proposal ? describeDays(placesOf(proposal)) : null,
-      note: proposal
-        ? "The visitor has an itinerary from you on the map that they have not saved yet; edit_itinerary changes that one. The numbers are the ones on the map."
-        : "This is the itinerary the visitor saved; edit_itinerary changes it. The numbers are the ones on the map and in the bar at the bottom.",
+      savedStops: current.flat().length,
+      itinerary: describeDays(placesOf(current)),
+      note: "This is the itinerary the visitor has; edit_itinerary changes it. The numbers are the ones on the map and in the bar at the bottom.",
     });
   }, [currentItinerary]);
 
@@ -482,7 +456,7 @@ export function AgentChat({
           note: "There is no itinerary to change yet. Offer to create one with create_itinerary.",
         });
       }
-      const edit = editItinerary(placesOf(current.days), {
+      const edit = editItinerary(placesOf(current), {
         remove: String(parameters?.remove ?? ""),
         replace: String(parameters?.replace ?? ""),
         add: String(parameters?.add ?? ""),
@@ -498,14 +472,12 @@ export function AgentChat({
         });
       }
       const plan = planFromPlaces(city, edit.days);
-      const saved = current.kind === "saved";
       const parts = [
         ...edit.removed.map((place) => `removed ${place.name}`),
         ...edit.swapped.map((swap) => `${swap.out.name} is now ${swap.in.name}`),
         ...edit.added.map((place) => `added ${place.name}`),
       ];
-      const notice = `${saved ? "Your itinerary was updated" : "The itinerary was updated"}: ${parts.join(", ")}.`;
-      presentPlan(plan, saved, notice);
+      presentPlan(plan, `Your itinerary was updated: ${parts.join(", ")}.`);
       return JSON.stringify({
         changed: true,
         removed: edit.removed.map((place) => place.name),
@@ -514,12 +486,9 @@ export function AgentChat({
         problems: edit.problems,
         stops: plan.stops.length,
         travelBetweenStops: { km: Math.round(plan.travel.km * 10) / 10, minutes: plan.travel.minutes },
-        updatedTheirSavedItinerary: saved,
+        updatedTheirSavedItinerary: true,
         note:
-          (saved
-            ? "This changed the itinerary the visitor saved. The one before is kept: Precedente on the map brings it back. "
-            : "This changed the itinerary on the map that they have not saved yet; the bar at the bottom lets them keep it. ") +
-          "The chat has closed so they can see it on the map. The stops are renumbered from 1 as listed below. Say in one short sentence what changed, using place names, and mention anything in problems.",
+          "This changed the itinerary the visitor has, and it is already saved. The chat has closed so they can see it on the map. The stops are renumbered from 1 as listed below. Say in one short sentence what changed, using place names, and mention anything in problems.",
         plan: numberedDays(plan),
       });
     },
@@ -714,8 +683,6 @@ export function AgentChat({
             setInCall(false);
           }}
           onLaunch={() => {
-            // A fresh request from onboarding is the visitor's own decision again.
-            approveFirstPlan.current = true;
             setLaunching(true);
           }}
           onChoosing={onChoosing}
